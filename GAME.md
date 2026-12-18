@@ -1,17 +1,44 @@
-# Game design
+# Game design: Gachapon Alley
 
-Fill this in before writing code. Keep it under one page. Mark guesses made without the person's input with **(guess)**.
+z asked for an idle gachapon game with a Tokyo / anime / retro arcade feel, sound, saved progress, 128 toys with
+some REALLY rare ones, and a leaderboard (2026-12-18). No size limit: make it good.
 
-- **Title:**
-- **One-line pitch:**
-- **Core mechanic (the one verb):**
-- **Loop:** what one 1 to 3 minute run looks like
-- **Win / lose / score:**
-- **Controls:** mouse or tap first; keys as shortcuts
-- **Screen:** top bar (what it shows), the pixel play area (320x180 canvas), the panels around it, modals
-- **Art:** sprite list (from `art_sources/atlas` or a credited pack) and the canvas backdrop
-- **Juice:** hit flashes, particles, shake, floating numbers, sounds (if any)
-- **Out of scope:**
-- **Playtest bot:** how the bot plays, and what it checks
-
-(The sample "Slime Smack": smack the lane a slime pops out of before it escapes. 3 hearts; a wrong lane or an escape costs one. It speeds up. Score = slimes smacked.)
+- **Title:** Gachapon Alley (ガチャポン横丁)
+- **One-line pitch:** Crank capsule machines in a neon Tokyo back alley until you own every toy.
+- **Core mechanic (the one verb):** crank. Every crank drops a capsule; every capsule holds a toy and pays yen.
+- **Loop:** crank the machine, watch the capsule pop, bank the yen. Spend yen on lucky cats that crank for you, on
+  better capsules and luck charms, on shop upgrades, and on the next machine. Each loop of "save up, buy, new toys"
+  takes 1 to 3 minutes; the whole alley takes about an hour, and the secrets take days of idling.
+- **Goal:** collect all 120 regular toys (the ending, about an hour of active play). The 8 SECRET toys
+  (1 in 250,000, with a secret meter that guarantees one) are the long chase: 128 of 128 is the true ending.
+- **Machines:** 8, opened in order, one capsule series each: Sushi Neko, Daruma Gang, Konbini Snacks, Pocket Kaiju,
+  Yokai Parade, Retro Arcade, Mecha Buddies, Moon Usagi.
+- **Toys:** 16 per series: 5 N, 4 R, 3 SR, 2 SSR, 1 UR (1 in 1,000), 1 SECRET. Every toy can also come out HOLO
+  (1%, up to 5%), worth x10. Copies turn into stars (1, 5, 25, 100, 500 copies), which raise that toy's value.
+- **Collection bonuses:** +1% yen per different toy, +1% per HOLO toy, x1.2 per finished series, x1.5 per SECRET.
+- **Per machine:** Lucky Cat (cranks for you, up to 15 a second), Premium Capsules (value, x2 every 10 levels),
+  Lucky Charm (better odds, a shorter secret meter).
+- **Shop (all machines):** Neon Sign, Power Grip, Twin Capsules, Holo Foil, Long Fever, Fever Lights, Lucky Bell, Night Shift.
+- **FEVER:** your own cranks fill a gauge (the cats add a trickle). Full gauge = 12 seconds of x3 yen, lights and faster music.
+- **Golden capsule:** turns up every minute or two and waits 18 seconds. Click it: a pile of yen, instant FEVER, or a
+  10-pull that ends on an SR or better.
+- **Idle:** the cats keep cranking in a hidden tab and while the game is closed (2 hours, up to 24 with Night Shift).
+- **Saving:** automatic, in the browser (`localStorage`), every 5 seconds and on every purchase. Export / import a save
+  code, and a reset, in Settings.
+- **Leaderboard:** collector score (rarity points x stars, more for HOLO), with a name. Needs the score server in
+  `server/`; the board is hidden while `LEADERBOARD_URL` is empty.
+- **Controls:** click or tap the crank (or the big CRANK button); hold to keep cranking. Space = crank, 1 to 8 = machine.
+- **Screen (1280x720, no scrolling):** top bar (yen, yen per second, toys, score, sound, settings); the alley on the
+  left (canvas: the focused machine big, its neighbors to the sides, FEVER gauge and CRANK button over it, the machine
+  strip under it); on the right a panel with tabs: MACHINE (the 16 toys of this series, secret meter, 3 upgrades),
+  SHOP, ZUKAN (the whole collection). Modals: toy card, welcome back, ending, settings, leaderboard.
+- **Art:** night alley, neon signs, lanterns and capsule machines drawn in code on a full-resolution canvas; toys are
+  code-drawn SVG vinyl figures with thick outlines and anime eyes (`docs/TOYS.md`). Heisei-retro arcade flyer interface:
+  candy pink, cyan and yellow on deep indigo, chunky outlined panels with hard shadows, katakana labels.
+- **Juice:** capsules tumble in the machine and bounce out, pop with confetti, floating yen, the crank spins, rarity
+  flashes and jingles, "NEW!" reveal cards, FEVER strobes, golden capsule sparkle, a chiptune city-pop loop.
+- **Out of scope:** prestige / rebirth, trading, real-money anything, accounts, more than 8 machines, story.
+- **Playtest bot:** cranks the best machine, takes golden capsules and buys whatever pays back fastest, at a
+  person's pace. Checks: it finishes the 120 toys in 20 to 80 minutes, machines open in order with real waits, an idle
+  player (no cranking) still progresses but slower, a player who buys nothing stays at machine one; plus rule checks
+  for odds, the secret meter, stars, saving and offline time.

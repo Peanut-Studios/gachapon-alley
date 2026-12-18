@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+  body { margin: 0; font: 13px/1.2 monospace; background: #333; }
+  #sheet { display: inline-block; padding: 12px; background: #fff6e0; }
+  .row { display: flex; gap: 6px; margin-bottom: 6px; }
+  .cell { width: 176px; text-align: center; }
+  .cell svg { width: 176px; height: 176px; display: block; background: #fff; border-radius: 12px; }
+  .small { background: #1b1033; padding: 8px; border-radius: 10px; display: flex; gap: 8px; flex-wrap: wrap; width: 1440px; box-sizing: border-box; }
+  .small svg { width: 56px; height: 56px; }
+  .small .s32 svg { width: 32px; height: 32px; }
+  h3 { margin: 4px 0 8px; }
+</style></head>
+<body><div id="sheet"></div>
+<script type="module">
+import { SERIES, RARITY } from '../game/js/data.js';
+import { toySVG } from '../game/js/toyart.js';
+const id = new URLSearchParams(location.search).get('series');
+const s = SERIES.find((x) => x.id === id);
+const sheet = document.getElementById('sheet');
+let html = `<h3>${s.name} (${s.id})</h3>`;
+for (let r = 0; r < 2; r++) {
+  html += '<div class="row">' + s.toys.slice(r * 8, r * 8 + 8).map((t) => `<div class="cell">${toySVG(t.id)}<div><b style="color:${RARITY[t.rarity].color};background:#1b1033;padding:0 4px">${t.rarity}</b> ${t.name}</div></div>`).join('') + '</div>';
+}
+html += '<div class="small">' + s.toys.map((t) => toySVG(t.id)).join('') + '</div>';
+html += '<div class="small" style="margin-top:6px">' + s.toys.map((t) => toySVG(t.id, { holo: true })).join('') + '</div>';
+html += '<div class="small" style="margin-top:6px;background:#fff6e0">' + s.toys.map((t) => toySVG(t.id, { silhouette: true })).join('') + '<span class="s32" style="display:flex;gap:4px">' + s.toys.map((t) => toySVG(t.id)).join('') + '</span></div>';
+sheet.innerHTML = html;
+document.body.dataset.ready = '1';
+</script></body></html>

@@ -6,7 +6,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 echo "== syntax"
-for f in game/js/*.js tests/*.mjs tools/*.mjs; do node --check "$f"; done
+for f in game/js/*.js game/js/toys/*.js tests/*.mjs tools/*.mjs; do node --check "$f"; done
+
+echo "== fonts (every character used is in the subset fonts)"
+python3 tools/fonts.py --check
 
 echo "== playtest (rules + bot runs)"
 node tests/playtest.mjs
