@@ -50,7 +50,9 @@ function checkRules() {
   check(1 / p[15] > 100000, `a SECRET is REALLY rare (1 in ${fmt(1 / p[15])})`);
   o.s.machines[0].luck = ECON.luck.max;
   const pl = o.odds(0);
-  check(pl[14] > p[14] * 3 && pl[15] > p[15] && pl[0] < p[0], 'luck makes rare toys more likely');
+  // z (2026-12-19): the charm was too generous; a full charm now about triples a UR (it was x5) so one still feels rare
+  check(pl[14] > p[14] * 2 && pl[14] < p[14] * 3.5 && pl[15] > p[15] && pl[0] < p[0], `luck makes rare toys more likely, but a UR stays rare (1 in ${Math.round(1 / pl[14])} with a full charm)`);
+  check(o.pityAt(0) >= 300000, `a full charm still leaves a long secret meter (${fmt(o.pityAt(0))})`);
   const counts = Array(16).fill(0);
   const big = new Game(3);
   for (let i = 0; i < 200000; i++) counts[big.pull(0).index] += 1;

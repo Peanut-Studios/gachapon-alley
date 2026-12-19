@@ -163,7 +163,7 @@ export function toyBitmap(id, holo = false, sil = false) {
 // The same picture at an exact size in device pixels, drawn from the SVG so it stays sharp. Copying one of these
 // onto whole pixels needs no filtering at all.
 const SPR = new Map();
-const SPR_MAX = 200;
+const SPR_MAX = 320;
 export function toySprite(id, holo, px) {
   const key = `${id}|${holo ? 'h' : ''}|${px}`;
   const hit = SPR.get(key);

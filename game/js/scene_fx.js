@@ -165,6 +165,16 @@ export class Fx {
     this.rings.push({ x, y, r0: 50, r1: 100, t: 0, life: 0.22, c, w: 0, glow: true });
   }
 
+  // Makes a toy's picture at the size its capsule will show it, ahead of time (see Scene.warm).
+  warmToy(toy) { const px = Math.round(SIZE[TIER[toy.rarity]] * this.ps); toySprite(toy.id, false, px); toySprite(toy.id, true, px); }
+
+  // The player looks at another machine: the plain capsules still rolling or opening at the old one are dropped
+  // (their yen is already in the wallet). An ULTRA RARE or SECRET that is being shown off finishes its show.
+  leave() {
+    this.pops = this.pops.filter((p) => p.big && p.popped);
+    this.floats.length = 0;
+  }
+
   // A capsule leaves the chute at (x, y), lands near (tx, gy) and opens. mx = the machine's middle.
   pop(o) {
     if (this.pops.length >= MAX_POPS) { // never drop a rare one: push out the oldest plain capsule instead
