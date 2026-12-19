@@ -16,7 +16,7 @@ This repo is one small game made from the studio web template (`MiBingy/web-game
 
 ## Look (this game: Heisei-retro Tokyo arcade, NOT pixel art; z asked for a distinct style per game)
 - Tokyo / anime / retro arcade: a neon back alley at night, candy pink, cyan and yellow on deep indigo, katakana labels, chunky outlined panels with hard offset shadows, like a 90s game-center flyer.
-- Fonts: Dela Gothic One for headings, buttons and big numbers, DotGothic16 for body text and small numbers. Both are subset to the characters in use: after adding Japanese text run `python3 tools/fonts.py` (verify fails if a character is missing).
+- Fonts: Dela Gothic One for headings, buttons and big numbers, DotGothic16 for body text and small numbers (`tools/fonts.py` respaces its narrow Latin letters, so words do not fall apart: z asked for that). Both are subset to the characters in use: after adding Japanese text run `python3 tools/fonts.py` (verify fails if a character is missing).
 - The alley is a full-resolution canvas drawn in code (`scene.js`). Toys are code-drawn SVG vinyl figures (`toykit.js`, `toys/*.js`): follow `docs/TOYS.md`, and look at `node tools/toysheet.mjs <series>` output before calling a toy done.
 - No image files and no audio files: art is code, sound is synthesized (WebAudio).
 - Colors: the `:root` variables in `style.css`, plus `THEME` and each series' colors in `data.js`.

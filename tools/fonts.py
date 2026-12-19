@@ -23,6 +23,31 @@ def wanted():
             chars |= set(c for c in path.read_text(encoding="utf-8") if ord(c) > 0x7F and not c.isspace())
     return chars
 
+def respace(font):
+    """DotGothic16 sets every Latin character in the same half-width cell, so thin letters float in wide gaps
+    ("fi l l s"). This gives the narrow letters and punctuation marks a cell of their own width, and a narrower
+    word space. Digits keep their cell, so numbers that change do not jiggle."""
+    px = font["head"].unitsPerEm / 16  # the font is drawn on a 16-pixel grid
+    cmap, glyf, hmtx = font.getBestCmap(), font["glyf"], font["hmtx"]
+    side = round(0.72 * px)
+    for code in range(0x21, 0x7F):
+        name = cmap.get(code)
+        if not name or chr(code).isdigit():
+            continue
+        g = glyf[name]
+        if g.isComposite() or g.numberOfContours <= 0:
+            continue
+        width = g.xMax - g.xMin
+        if width >= 5.6 * px:
+            continue
+        g.coordinates.translate((side - g.xMin, 0))
+        g.recalcBounds(glyf)
+        hmtx[name] = (width + 2 * side, side)
+    if cmap.get(0x20):
+        hmtx[cmap[0x20]] = (round(5 * px), 0)
+    font["post"].isFixedPitch = 0
+
+
 def main():
     chars = wanted()
     text = "".join(sorted(chars))
@@ -46,6 +71,8 @@ def main():
         sub = subset.Subsetter(opts)
         sub.populate(unicodes=[ord(c) for c in chars if ord(c) in cmap])
         sub.subset(font)
+        if out == "DotGothic16":
+            respace(font)
         dest = ROOT / f"game/assets/fonts/{out}.woff2"
         font.flavor = "woff2"
         font.save(dest)
