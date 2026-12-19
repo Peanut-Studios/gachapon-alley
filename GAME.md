@@ -16,10 +16,11 @@ some REALLY rare ones, and a leaderboard (2026-12-18). No size limit: make it go
 - **Toys:** 16 per series: 5 N, 4 R, 3 SR, 2 SSR, 1 UR (1 in 1,000), 1 SECRET. Every toy can also come out HOLO
   (1%, up to 5%), worth x10. Copies turn into stars (1, 5, 25, 100, 500 copies), which raise that toy's value.
 - **Collection bonuses:** +1% yen per different toy, +1% per HOLO toy, x1.2 per finished series, x1.5 per SECRET.
-- **Per machine:** Lucky Cat (cranks for you, up to 15 a second), Premium Capsules (value, x2 every 10 levels),
-  Lucky Charm (better odds, a shorter secret meter).
+- **Per machine:** Lucky Cat (cranks for you, up to 15 a second; each machine has its own cat, dressed for its
+  series), Premium Capsules (value, x2 every 10 levels), Lucky Charm (better odds, a shorter secret meter: a full
+  charm about triples the UR odds, to 1 in ~460, and takes the secret meter from 500K to 300K capsules).
 - **Shop (all machines):** Neon Sign, Power Grip, Twin Capsules, Holo Foil, Long Fever, Fever Lights, Lucky Bell, Night Shift.
-- **FEVER:** your own cranks fill a gauge (the cats add a trickle). Full gauge = 12 seconds of x3 yen, lights and faster music.
+- **FEVER:** your own cranks fill a gauge (the cats add a trickle). Full gauge = 12 seconds of x3 yen on every machine (not only the one on stage), lights and faster music.
 - **Golden capsule:** turns up every minute or two and waits 18 seconds. Click it: a pile of yen, instant FEVER, or a
   10-pull that ends on an SR or better.
 - **Idle:** the cats keep cranking in a hidden tab and while the game is closed (2 hours, up to 24 with Night Shift).
@@ -42,3 +43,12 @@ some REALLY rare ones, and a leaderboard (2026-12-18). No size limit: make it go
   person's pace. Checks: it finishes the 120 toys in 20 to 80 minutes, machines open in order with real waits, an idle
   player (no cranking) still progresses but slower, a player who buys nothing stays at machine one; plus rule checks
   for odds, the secret meter, stars, saving and offline time.
+
+## What the stage shows
+- Only the machine you are looking at opens capsules. The machines to the side keep turning their dials and
+  tumbling their capsules (at full frame rate), with their cats beckoning.
+- An ULTRA RARE on stage gets the banner. An ULTRA RARE from a machine to the side gets a small gold notice with
+  the toy and the machine's name, and that machine's sign flashes. A SECRET always gets the banner.
+- Speed: a lucky cat can crank 15 times a second. The dial, the capsules and the paw each show what the eye can
+  follow (the dial tops out at two turns a second and trails a blur, the paw beckons about three times a second
+  and leaves an after-image) instead of strobing.

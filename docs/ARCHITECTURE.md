@@ -89,6 +89,8 @@ scene.setGame(game);   // after a reset or an import
 ```
 The scene reads `game.s` every frame (focus, unlocked, helper levels, fever, secret meter). It never changes the game.
 
+Only the focused machine opens capsules (`pull` events of other machines are not animated; a `UR` or `SECRET` there flashes that machine's sign). A side machine at rest is drawn in two parts: its cabinet as a cached picture (`Machine.draw(..., 'base')`) and what moves on top every frame (`'live'`: capsules, dial, lights, cat). Sprites that are costly to make (capsule strips, toy pictures) are queued by `Scene.warm()` and made one per frame, the focused machine's first, so that looking at a machine for the first time does not stall a frame.
+
 ## `audio` (audio.js)
 
 ```js
