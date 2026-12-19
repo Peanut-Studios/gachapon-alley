@@ -97,6 +97,7 @@ const ICONS = {
   x: `<path d="M6 6l12 12M18 6L6 18" fill="none" stroke="${INK}" stroke-width="3.4" stroke-linecap="round"/>`,
   copy: `<rect x="8" y="7.6" width="11.6" height="13.4" rx="2" fill="#fff6e0" ${S()}/><path d="M5 16.4V5a2 2 0 012-2h8.4" ${N()}/>`,
   crank: `<circle cx="10" cy="14" r="7.6" fill="#fff6e0" ${S()}/><path d="M10 14l7.6-7.6" ${N(3.6)}/><circle cx="10" cy="14" r="2.2" fill="${INK}"/><circle cx="18.4" cy="5.6" r="3.6" fill="#ffe14d" ${S()}/>`,
+  chart: `<rect x="2.6" y="2.6" width="18.8" height="18.8" rx="3" fill="#fff6e0" ${S()}/><rect x="6" y="12.4" width="3" height="5.6" fill="#2de2e6" ${S(1.2)}/><rect x="10.5" y="9" width="3" height="9" fill="#ffe14d" ${S(1.2)}/><rect x="15" y="5.6" width="3" height="12.4" fill="#ff3d8b" ${S(1.2)}/>`,
   save: `<path d="M4 5.6A1.6 1.6 0 015.6 4h10.2L20 8.2v10.2a1.6 1.6 0 01-1.6 1.6H5.6A1.6 1.6 0 014 18.4z" fill="#2de2e6" ${S()}/><rect x="7.6" y="4" width="7" height="5" fill="#fff6e0" ${S(1.4)}/><rect x="7" y="13" width="10" height="7" rx="1" fill="#fff6e0" ${S(1.4)}/>`,
 };
 export const icon = (name, extra = '') => `<svg class="ico ${extra}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ICONS.spark}</svg>`;

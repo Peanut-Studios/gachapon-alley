@@ -29,7 +29,7 @@ Rules stay pure and Node-runnable: `data.js`, `logic.js`, `rng.js`, `bot.js`, `t
   v: 1,
   yen, totalYen, pulls, playTime,          // numbers; playTime in seconds
   focus,                                    // index of the machine the player is looking at
-  machines: [ { unlocked, helper, value, luck, pulls, since } ],   // 8; since = pulls since the last SECRET
+  machines: [ { unlocked, helper, value, luck, pulls, since, yen } ],   // 8; since = pulls since the last SECRET; yen = all it ever paid
   toys: { [toyId]: { n, holo } },           // copies pulled, HOLO copies pulled; missing = never pulled
   shop: { sign, grip, twin, holo, feverTime, feverMult, bell, night },   // levels
   fever: { gauge, left },                   // gauge 0..100; left = seconds of FEVER remaining (0 = off)
@@ -37,7 +37,10 @@ Rules stay pure and Node-runnable: `data.js`, `logic.js`, `rng.js`, `bot.js`, `t
   won, wonAt,                               // all 120 regular toys
   complete, completeAt,                     // all 128
   name,                                     // leaderboard name ('' = not set)
-  stats: { cranks, fevers, goldens, secrets, holos, offlineYen },
+  stats: { cranks, manual, fevers, goldens, secrets, holos, offlineYen },   // manual = capsules from the player's own cranks
+  records: { big, lucky },                  // big: { toy, yen, holo } | null, the capsule that paid most.
+                                            // lucky: { toy, wait, odds, x } | null, the luckiest chance drop of an SSR, UR or SECRET:
+                                            // a 1 in `odds` toy after `wait` capsules, x = odds / wait
 }
 ```
 
@@ -45,7 +48,7 @@ Rules stay pure and Node-runnable: `data.js`, `logic.js`, `rng.js`, `bot.js`, `t
 
 Read:
 `owned`, `regular`, `secrets`, `holos`, `sets`, `feverOn`, `score()`, `copies(id)`, `holoCopies(id)`, `stars(id)` (0..5), `nextStarAt(id)`,
-`seriesOwned(i)`, `seriesComplete(i)`, `toyValue(toy)`, `pullEV(i)`, `incomePerSec()`, `helperRate(i)`, `autoRate(i)`,
+`seriesOwned(i)`, `seriesComplete(i)`, `setsOf(i)` -> `{ set, full, rainbow, have, shiny, secret, secretShiny }`, `setMult()`, `report()` (what the STATS page shows: `{ byRarity, favorite, machines: [{ pulls, yen, perSec }], best }`), `toyValue(toy)`, `pullEV(i)`, `incomePerSec()`, `helperRate(i)`, `autoRate(i)`,
 `odds(i)` (chance of each of the 16 toys), `pityAt(i)` (pulls at which the secret meter guarantees a SECRET; progress is `s.machines[i].since`),
 `collectionMult()`, `globalMult()`, `valueMult(level)`, `manualCapsules()`, `feverMult()`, `feverTime()`, `holoChance()`, `twinChance()`, `offlineCap()`,
 `machineCost(i)`, `nextMachine()` (index or -1), `upgradeQuote(i, track, count)` -> `{ n, cost, maxed }` (count: number or `'max'`),
@@ -70,7 +73,8 @@ Saving: `serialize(now)` -> text. `Game.load(text, seed)` -> `Game` or `null`; `
 | `fever` / `feverEnd` | `time, mult` / none | FEVER started / ended |
 | `golden` / `goldenGone` | `life` / none | a golden capsule appeared / left unclaimed |
 | `goldenClaim` | `kind, yen` | `kind`: `yen`, `fever` or `tenpull` |
-| `set` | `machine` | the 15 regular toys of a series are all owned |
+| `set` | `machine, kind, mult` | a series finished a set. `kind`: `set` (its 15 regular toys), `full` (all 16), `rainbow` (all 16 in HOLO); `mult` = its yen multiplier (`SET_KINDS`, `SET_BONUS`, `SET_NAME` in logic.js) |
+| `lucky` | `toy, wait, odds, x` | a new luckiest pull (`state.records.lucky`) |
 | `win` | `time` | all 120 regular toys: the ending |
 | `complete` | `time` | all 128: the true ending |
 
@@ -129,6 +133,8 @@ ui.welcomeBack(summary);   // the fastForward() result after loading a save
 | `[data-shop="<id>"]` | shop buttons (SHOP tab) |
 | `#modal.on`, `[data-act="close"]` | the modal and its close / continue button |
 | `[data-toy="<id>"]` | every toy picture (`toySVG` adds it) |
+| `#btnStats`, `[data-act="stats"]`, `#modalCard [data-f="<name>"]` | the STATS button (top bar and ZUKAN) and the fields of its page (`caps`, `hand`, `records`, `machines`, `rarity`, ...) |
+| `#mSet`, `#mSetName`, `#mSetTxt` | the set meter of the focused machine: the set it has and the next one |
 
 `window.__pw = { game, actions, advance(seconds), save(), fresh() }`: `game` is a getter for the live `Game`; `advance` runs the rules forward in small steps (with events handled) so CI does not wait in real time.
 

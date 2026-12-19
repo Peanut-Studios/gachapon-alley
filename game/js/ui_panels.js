@@ -1,6 +1,7 @@
 // The three panes of the right panel: MACHINE (the focused series and its upgrades), SHOP and ZUKAN (the whole
 // collection). Each pane is built once; after that render() only writes the values that changed (ui_dom.js caches).
 import { SERIES, RARITY, ECON, SHOP, REGULAR_TOYS, TOTAL_TOYS, SECRET_SLOT, fmt } from './data.js';
+import { SET_KINDS, SET_BONUS, SET_NAME } from './logic.js';
 import { $, $$, txt, html, cls, sty, attr, keyed, bump, icon, yen, oneIn, toyPic, toyKey } from './ui_dom.js';
 
 export const TRACKS = [
@@ -41,13 +42,20 @@ export function drawTile(el, game, toy, mini = false) {
   return true;
 }
 
+// The sets of one series (Game.setsOf): the biggest one it has, their yen multiplier together, and the tooltip that lists all three.
+const SET_WHAT = { set: 'the 15 regular toys', full: 'all 16 toys, the SECRET too', rainbow: 'all 16 toys in HOLO' };
+const topSet = (tr) => (tr.rainbow ? 'rainbow' : tr.full ? 'full' : tr.set ? 'set' : '');
+const setProduct = (tr) => SET_KINDS.reduce((m, k) => (tr[k] ? m * SET_BONUS[k] : m), 1);
+const setTip = (tr) => '<b>Set bonuses of this machine.</b> Each one multiplies all yen, for good, on top of the last.<br>'
+  + SET_KINDS.map((k) => `${tr[k] ? '★' : '☆'} <b>${SET_NAME[k]} x${SET_BONUS[k]}</b>: ${SET_WHAT[k]}`).join('<br>');
+
 export function createPanels(ctx) {
   const paneM = $('#pane-machine'); const paneS = $('#pane-shop'); const paneZ = $('#pane-zukan');
 
   // ---------- MACHINE ----------
   paneM.innerHTML = `<div class="pane-head"><div class="label" id="mLabel"><h2 id="mName"></h2><span id="mJp"></span></div><span class="count"><b id="mCount"></b><small> / 16</small></span></div>`
     + `<div class="grid16" id="mGrid">${Array.from({ length: 16 }, () => '<button class="tile"></button>').join('')}</div>`
-    + `<div class="meters"><div class="meter" id="mSet" data-tip="Own the 15 regular toys of a series and <b>every capsule pays x${ECON.setBonus}</b>, for good."><div class="meter-top"><b>SET BONUS</b><span id="mSetTxt"></span></div><div class="bar"><i></i></div></div>`
+    + `<div class="meters"><div class="meter" id="mSet"><div class="meter-top"><b id="mSetName">SET BONUS</b><span id="mSetTxt"></span></div><div class="bar"><i></i></div></div>`
     + `<div class="meter secret" id="mSecret"><div class="meter-top"><b>SECRET<span class="wide-only"> METER</span></b><span id="mSecTxt"></span></div><div class="bar-row"><div class="bar"><i></i></div><b id="mSecPct"></b></div></div></div>`
     + `<div class="pane-head"><div class="label pink"><b>UPGRADES</b><span id="mUpJp">マシン</span></div><div class="seg" data-tip="How many levels one click buys."><span>BUY</span><button data-mult="1">x1</button><button data-mult="10">x10</button><button data-mult="max">MAX</button></div></div>`
     + `<div class="ups">${TRACKS.map((t) => `<div class="up" data-row="${t.id}"><span class="up-ico" style="--tint:${t.tint}">${icon(t.icon)}<em class="lv"></em></span>`
@@ -57,7 +65,7 @@ export function createPanels(ctx) {
     + `<div class="pane-foot" id="mFoot" data-tip="What one capsule of this machine pays on average, with every bonus you have right now."></div>`;
   const m = {
     name: $('#mName'), jp: $('#mJp'), count: $('#mCount'), tiles: $$('#mGrid .tile'),
-    set: $('#mSet'), setTxt: $('#mSetTxt'), setBar: $('#mSet .bar i'), sec: $('#mSecret'), secTxt: $('#mSecTxt'), secPct: $('#mSecPct'), secBar: $('#mSecret .bar i'),
+    set: $('#mSet'), setName: $('#mSetName'), setTxt: $('#mSetTxt'), setBar: $('#mSet .bar i'), sec: $('#mSecret'), secTxt: $('#mSecTxt'), secPct: $('#mSecPct'), secBar: $('#mSecret .bar i'),
     mults: $$('[data-mult]', paneM), next: $('#mNext'), foot: $('#mFoot'),
     rows: TRACKS.map((t) => { const row = $(`[data-row="${t.id}"]`, paneM); return { t, row, lv: $('.lv', row), now: $('.up-now', row), btn: $('.buy', row), small: $('.buy small', row), price: $('.buy b', row) }; }),
   };
@@ -94,11 +102,17 @@ export function createPanels(ctx) {
     if (txt(m.count, have) && m.count._seen) bump(m.count); m.count._seen = true;
     s.toys.forEach((toy, k) => drawTile(m.tiles[k], game, toy));
     // set bonus
-    const reg = s.toys.filter((t) => t.rarity !== 'SECRET' && game.copies(t.id) > 0).length; const need = s.toys.length - 1;
-    const done = reg >= need;
-    cls(m.set, 'done', done);
-    html(m.setTxt, done ? `<b>COMPLETE!</b> x${ECON.setBonus} yen` : `<b>${reg} / ${need}</b> for the set bonus`);
-    sty(m.setBar, '--w', `${(reg / need * 100).toFixed(1)}%`);
+    // The meter always shows the next set to finish: SET (15 regular toys), FULL SET (the SECRET too), RAINBOW SET (all 16 in HOLO).
+    const tr = game.setsOf(i); const need = s.toys.length - 1; const top = topSet(tr);
+    const shiny = tr.shiny + (tr.secretShiny ? 1 : 0); const now = `x${num(setProduct(tr))}`;
+    cls(m.set, 'done', !!top); cls(m.set, 'full', top === 'full'); cls(m.set, 'rainbow', top === 'rainbow');
+    txt(m.setName, top ? SET_NAME[top] : 'SET BONUS');
+    html(m.setTxt, !top ? `<b>${tr.have} / ${need}</b> for the set bonus`
+      : top === 'set' ? `<b>${now}</b> · SECRET for <b>x${ECON.fullSetBonus}</b> more`
+        : top === 'full' ? `<b>${now}</b> · HOLO <b>${shiny} / 16</b> for <b>x${ECON.rainbowSetBonus}</b> more`
+          : `<b>COMPLETE!</b> ${now} yen`);
+    sty(m.setBar, '--w', `${((!top ? tr.have / need : top === 'full' ? shiny / 16 : 1) * 100).toFixed(1)}%`);
+    attr(m.set, 'data-tip', setTip(tr));
     // secret meter
     const at = game.pityAt(i); const since = Math.min(mc.since, at); const p = since / at;
     const got = game.copies(s.toys[SECRET_SLOT].id) > 0;
@@ -160,11 +174,11 @@ export function createPanels(ctx) {
   paneZ.innerHTML = `<div class="zk-top"><div class="zk-big"><b id="zOwned">0</b><span>/ ${TOTAL_TOYS} toys</span></div>`
     + `<div class="zk-right"><div class="meter" id="zReg"><div class="meter-top"><b>REGULAR</b><span id="zRegTxt"></span></div><div class="bar"><i></i></div></div>`
     + `<div class="zk-stats"><div data-tip="SECRET toys found. Each one: <b>x${ECON.secretBonus} yen</b>."><b id="zSecret"></b><span>SECRET</span></div><div data-tip="Toys you own a HOLO copy of. Each one: <b>+${ECON.holoBonus * 100}% yen</b>."><b id="zHolo"></b><span>HOLO</span></div>`
-    + `<div data-tip="Finished series. Each one: <b>x${ECON.setBonus} yen</b>."><b id="zSets"></b><span>SETS</span></div><div data-tip="<b>Collector score</b><br>Rarity points x stars for every toy, more for HOLO. This is your ranking score."><b id="zScore"></b><span>SCORE</span></div></div></div>`
-    + `<div class="zk-mult" id="zMult"></div><div class="zk-mult zk-total" id="zTotal" data-tip="Every capsule opened so far, on all eight machines together: your own cranks and the lucky cats'."></div></div>`
+    + `<div id="zSetsBox"><b id="zSets"></b><span>SETS</span></div><div data-tip="<b>Collector score</b><br>Rarity points x stars for every toy, more for HOLO. This is your ranking score."><b id="zScore"></b><span>SCORE</span></div></div></div>`
+    + `<div class="zk-mult" id="zMult"></div><div class="zk-mult zk-total"><span id="zTotal" data-tip="Every capsule opened so far, on all eight machines together: your own cranks and the lucky cats'."></span><button class="btn small cyan" data-act="stats">STATS</button></div></div>`
     + SERIES.map((s, i) => `<div class="zk-s" data-s="${i}"><div class="zk-h"><b></b><i></i><em hidden>SET</em><span></span></div><div class="zk-row">${s.toys.map(() => '<button class="tile mini"></button>').join('')}</div></div>`).join('');
   const z = {
-    owned: $('#zOwned'), regTxt: $('#zRegTxt'), regBar: $('#zReg .bar i'), secret: $('#zSecret'), holo: $('#zHolo'), sets: $('#zSets'), score: $('#zScore'), mult: $('#zMult'), total: $('#zTotal'),
+    owned: $('#zOwned'), regTxt: $('#zRegTxt'), regBar: $('#zReg .bar i'), secret: $('#zSecret'), holo: $('#zHolo'), sets: $('#zSets'), setsBox: $('#zSetsBox'), score: $('#zScore'), mult: $('#zMult'), total: $('#zTotal'),
     series: $$('.zk-s', paneZ).map((el) => ({ el, name: $('.zk-h b', el), jp: $('.zk-h i', el), set: $('.zk-h em', el), count: $('.zk-h span', el), tiles: $$('.tile', el) })),
   };
 
@@ -174,14 +188,18 @@ export function createPanels(ctx) {
     sty(z.regBar, '--w', `${(game.regular / REGULAR_TOYS * 100).toFixed(1)}%`);
     txt(z.secret, `${game.secrets}/${SERIES.length}`); txt(z.holo, game.holos); txt(z.sets, `${game.sets}/${SERIES.length}`); txt(z.score, fmt(game.score()));
     const pc = (x) => `+${Math.round(x * 100)}%`;
-    html(z.mult, `Collection bonus <b>x${num(game.collectionMult())}</b> yen = <u>toys ${pc(ECON.toyBonus * game.owned)}</u> · <u>HOLO ${pc(ECON.holoBonus * game.holos)}</u> · <u>sets x${num(ECON.setBonus ** game.sets)}</u> · <u>secrets x${num(ECON.secretBonus ** game.secrets)}</u>`);
+    html(z.mult, `Collection bonus <b>x${num(game.collectionMult())}</b> yen = <u>toys ${pc(ECON.toyBonus * game.owned)}</u> · <u>HOLO ${pc(ECON.holoBonus * game.holos)}</u> · <u>sets x${num(game.setMult())}</u> · <u>secrets x${num(ECON.secretBonus ** game.secrets)}</u>`);
+    attr(z.setsBox, 'data-tip', `<b>Finished sets.</b> Each one multiplies all yen, on top of the others.<br>`
+      + [['set', game.c.sets], ['full', game.c.fullSets], ['rainbow', game.c.rainbowSets]].map(([k, n]) => `${SET_NAME[k]} <b>x${SET_BONUS[k]}</b>: ${SET_WHAT[k]} · <b>${n} / ${SERIES.length}</b>`).join('<br>'));
     html(z.total, `Capsules opened on all machines <b>${fmt(game.s.pulls)}</b> · <u>${fmt(game.s.stats.cranks)} cranks by hand</u>`);
     SERIES.forEach((s, i) => {
       const r = z.series[i]; const open = game.s.machines[i].unlocked;
       cls(r.el, 'locked', !open);
       txt(r.name, open ? s.name : `No.${i + 1} ???`); txt(r.jp, open ? s.jp : '');
       txt(r.count, open ? `${game.seriesOwned(i)}/16` : '');
-      attr(r.set, 'hidden', open && game.seriesComplete(i) ? null : true);
+      const top = open ? topSet(game.setsOf(i)) : '';
+      attr(r.set, 'hidden', top ? null : true); txt(r.set, top ? SET_NAME[top] : ''); attr(r.set, 'data-k', top);
+      attr(r.set, 'data-tip', top ? setTip(game.setsOf(i)) : null);
       s.toys.forEach((toy, k) => drawTile(r.tiles[k], game, toy, true));
     });
   }

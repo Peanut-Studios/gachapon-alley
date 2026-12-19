@@ -181,8 +181,10 @@ export class Scene {
           break;
         }
         case 'set': {
-          const x = this.machineX(e.machine);
-          for (let k = 0; k < 6; k++) this.queue.push({ at: this.t + k * 0.22, x: x + rnd(-110, 110), ty: rnd(64, 170) });
+          // SET: six rockets over the machine. FULL SET and RAINBOW SET: a longer show and a flash.
+          const x = this.machineX(e.machine); const n = e.kind === 'rainbow' ? 22 : e.kind === 'full' ? 14 : 6;
+          for (let k = 0; k < n; k++) this.queue.push({ at: this.t + k * 0.22, x: x + rnd(-110, 110) * (n > 6 ? 1.5 : 1), ty: rnd(64, 170) });
+          if (n > 6) { this.show = Math.max(this.show, n * 0.22 + 1); fx.flashNow(0.45, '#ffe9a6'); }
           break;
         }
         case 'win': this.show = Math.max(this.show, 7); fx.flashNow(0.6); break;

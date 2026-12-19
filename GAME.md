@@ -9,13 +9,17 @@ some REALLY rare ones, and a leaderboard (2026-12-18). No size limit: make it go
 - **Loop:** crank the machine, watch the capsule pop, bank the yen. Spend yen on lucky cats that crank for you, on
   better capsules and luck charms, on shop upgrades, and on the next machine. Each loop of "save up, buy, new toys"
   takes 1 to 3 minutes; the whole alley takes about an hour, and the secrets take days of idling.
-- **Goal:** collect all 120 regular toys (the ending, about an hour of active play). The 8 SECRET toys
+- **Goal:** collect all 120 regular toys (the ending, 30 to 60 minutes of active play). The 8 SECRET toys
   (1 in 250,000, with a secret meter that guarantees one) are the long chase: 128 of 128 is the true ending.
 - **Machines:** 8, opened in order, one capsule series each: Sushi Neko, Daruma Gang, Konbini Snacks, Pocket Kaiju,
   Yokai Parade, Retro Arcade, Mecha Buddies, Moon Usagi.
 - **Toys:** 16 per series: 5 N, 4 R, 3 SR, 2 SSR, 1 UR (1 in 1,000), 1 SECRET. Every toy can also come out HOLO
   (1%, up to 5%), worth x10. Copies turn into stars (1, 5, 25, 100, 500 copies), which raise that toy's value.
-- **Collection bonuses:** +1% yen per different toy, +1% per HOLO toy, x1.2 per finished series, x1.5 per SECRET.
+- **Collection bonuses:** +1% yen per different toy, +1% per HOLO toy, x1.5 per SECRET, and three sets per machine,
+  each on top of the last (z, 2026-12-19: a bigger bonus for "every pull", then "every pull shiny", and they "need to
+  be good" because the SECRET is so hard): SET x1.2 (the 15 regular toys), FULL SET x2 (all 16, the SECRET too),
+  RAINBOW SET x5 (all 16 in HOLO, which takes about 20 SECRETs from that machine). The set meter in the MACHINE tab
+  always shows the next one.
 - **Per machine:** Lucky Cat (cranks for you, up to 15 a second; each machine has its own cat, dressed for its
   series), Premium Capsules (value, x2 every 10 levels), Lucky Charm (better odds, a shorter secret meter: a full
   charm about triples the UR odds, to 1 in ~460, and takes the secret meter from 500K to 300K capsules).
@@ -32,7 +36,13 @@ some REALLY rare ones, and a leaderboard (2026-12-18). No size limit: make it go
 - **Screen (1280x720, no scrolling):** top bar (yen, yen per second, toys, score, sound, settings); the alley on the
   left (canvas: the focused machine big, its neighbors to the sides, FEVER gauge and CRANK button over it, the machine
   strip under it); on the right a panel with tabs: MACHINE (the 16 toys of this series, secret meter, 3 upgrades),
-  SHOP, ZUKAN (the whole collection). Modals: toy card, welcome back, ending, settings, leaderboard.
+  SHOP, ZUKAN (the whole collection). Modals: toy card, welcome back, ending, settings, stats, leaderboard.
+- **STATS page (z, 2026-12-19):** a button in the top bar and in the ZUKAN. Time played, capsules (by hand and by
+  cats), cranks, yen earned, FEVERs, golden capsules, HOLO pulls, sets; three records with the toy's picture: the
+  LUCKIEST PULL (an SSR, UR or SECRET that dropped by chance, its odds against the capsules it took, such as "1 in
+  234K, and it came after only 50 capsules: x4,690 luck"; a new record of x3 or more also gets a toast), the BIGGEST
+  CAPSULE and the MOST PULLED toy; a table of the machines (capsules, yen paid, share, yen per second) with a crown
+  on the one that has paid the most; and how often each rarity really came out.
 - **Art:** night alley, neon signs, lanterns and capsule machines drawn in code on a full-resolution canvas; toys are
   code-drawn SVG vinyl figures with thick outlines and anime eyes (`docs/TOYS.md`). Heisei-retro arcade flyer interface:
   candy pink, cyan and yellow on deep indigo, chunky outlined panels with hard shadows, katakana labels.

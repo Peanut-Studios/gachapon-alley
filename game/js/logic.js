@@ -1,17 +1,18 @@
 // The rules of Gachapon Alley. Pure: no DOM, no timers, runs in Node (tests/playtest.mjs).
 // main.js calls step(dt) every frame and drains `events` for the scene, the interface and the sound.
 // docs/ARCHITECTURE.md lists the state shape and every event.
-import { SERIES, TOYS, RARITY, ECON, SHOP, SHOP_BY_ID, TOTAL_TOYS, REGULAR_TOYS, SECRET_SLOT } from './data.js';
+import { SERIES, TOYS, TOY, RARITY, RARITY_ORDER, ECON, SHOP, SHOP_BY_ID, TOTAL_TOYS, REGULAR_TOYS, SECRET_SLOT } from './data.js';
 import { makeRng } from './rng.js';
 
 export const SAVE_VERSION = 1;
+const LUCKY = { SSR: true, UR: true, SECRET: true }; // the luckiest pull is kept for these rarities
 
 export function newState() {
   return {
     v: SAVE_VERSION,
     yen: 0, totalYen: 0, pulls: 0, playTime: 0,
     focus: 0,
-    machines: SERIES.map((_, i) => ({ unlocked: i === 0, helper: 0, value: 0, luck: 0, pulls: 0, since: 0 })),
+    machines: SERIES.map((_, i) => ({ unlocked: i === 0, helper: 0, value: 0, luck: 0, pulls: 0, since: 0, yen: 0 })), // yen: all it ever paid
     toys: {}, // id -> { n: copies pulled, holo: holo copies pulled }
     shop: Object.fromEntries(SHOP.map((u) => [u.id, 0])),
     fever: { gauge: 0, left: 0 },
@@ -19,9 +20,18 @@ export function newState() {
     won: false, wonAt: 0, // all 120 regular toys
     complete: false, completeAt: 0, // all 128, secrets included
     name: '', // leaderboard name
-    stats: { cranks: 0, fevers: 0, goldens: 0, secrets: 0, holos: 0, offlineYen: 0 },
+    stats: { cranks: 0, manual: 0, fevers: 0, goldens: 0, secrets: 0, holos: 0, offlineYen: 0 }, // manual: capsules from your own cranks
+    // The STATS page's records. big: the capsule that paid most { toy, yen, holo }.
+    // lucky: the luckiest drop of an SSR, UR or SECRET toy { toy, wait, odds, x }: a 1 in `odds` toy that came after `wait` capsules, x = odds / wait.
+    records: { big: null, lucky: null },
   };
 }
+
+// The three sets a series can finish, smallest first, and what each multiplies all yen by.
+// set: its 15 regular toys. full: all 16, the SECRET too. rainbow: all 16 in HOLO.
+export const SET_KINDS = ['set', 'full', 'rainbow'];
+export const SET_BONUS = { set: ECON.setBonus, full: ECON.fullSetBonus, rainbow: ECON.rainbowSetBonus };
+export const SET_NAME = { set: 'SET', full: 'FULL SET', rainbow: 'RAINBOW SET' };
 
 export function starsFor(copies) {
   let s = 0;
@@ -41,21 +51,29 @@ export class Game {
 
   // ---------- derived numbers ----------
   recount() {
-    let owned = 0; let regular = 0; let holos = 0; let sets = 0; let secrets = 0; let score = 0;
+    let owned = 0; let regular = 0; let holos = 0; let secrets = 0; let score = 0;
+    const count = { set: 0, full: 0, rainbow: 0 }; const tiers = [];
     for (const series of SERIES) {
-      let have = 0;
+      let have = 0; let shiny = 0; let secret = false; let secretShiny = false;
       for (const t of series.toys) {
         const r = this.s.toys[t.id];
         if (!r || r.n <= 0) continue;
         owned += 1;
-        if (t.rarity === 'SECRET') secrets += 1; else { regular += 1; have += 1; }
+        if (t.rarity === 'SECRET') { secrets += 1; secret = true; secretShiny = r.holo > 0; } else { regular += 1; have += 1; if (r.holo > 0) shiny += 1; }
         if (r.holo > 0) holos += 1;
         score += RARITY[t.rarity].points * (starsFor(r.n) + (r.holo > 0 ? 5 : 0));
       }
-      if (have === series.toys.length - 1) sets += 1;
+      const all = series.toys.length - 1;
+      const tier = { set: have === all, full: have === all && secret, rainbow: shiny === all && secretShiny, have, shiny, secret, secretShiny };
+      for (const k of SET_KINDS) if (tier[k]) count[k] += 1;
+      tiers.push(tier);
     }
-    this.c = { owned, regular, holos, sets, secrets, score };
+    this.c = { owned, regular, holos, sets: count.set, fullSets: count.full, rainbowSets: count.rainbow, secrets, score, tiers };
   }
+  // Which sets series i has: { set, full, rainbow } plus the counts behind them (have, shiny, secret, secretShiny).
+  setsOf(i) { return this.c.tiers[i]; }
+  // Yen multiplier from every finished set of every kind.
+  setMult() { const c = this.c; return ECON.setBonus ** c.sets * ECON.fullSetBonus ** c.fullSets * ECON.rainbowSetBonus ** c.rainbowSets; }
   get owned() { return this.c.owned; }
   get holos() { return this.c.holos; }
   get sets() { return this.c.sets; }
@@ -81,7 +99,7 @@ export class Game {
 
   // Yen multiplier from the collection and the shop (not the machine, not fever).
   collectionMult() {
-    return (1 + ECON.toyBonus * this.c.owned + ECON.holoBonus * this.c.holos) * ECON.setBonus ** this.c.sets * ECON.secretBonus ** this.c.secrets;
+    return (1 + ECON.toyBonus * this.c.owned + ECON.holoBonus * this.c.holos) * this.setMult() * ECON.secretBonus ** this.c.secrets;
   }
   globalMult(withFever = true) {
     const sign = 1 + this.s.shop.sign * SHOP_BY_ID.sign.per;
@@ -219,6 +237,7 @@ export class Game {
   pull(i, opts = {}) {
     const s = this.s; const m = s.machines[i];
     m.pulls += 1; s.pulls += 1; m.since += 1;
+    const waited = m.since;
     let k;
     let pity = false;
     if (opts.force !== undefined) k = opts.force;
@@ -240,12 +259,15 @@ export class Game {
     const holo = this.rng.next() < this.holoChance();
     let newHolo = false;
     if (holo) { rec.holo += 1; s.stats.holos += 1; newHolo = rec.holo === 1; }
-    if (isNew || newHolo) this.recount();
+    const had = isNew || newHolo ? this.c.tiers[i] : null;
+    if (had) this.recount();
     let yen = this.toyValue(toy) * (holo ? ECON.holoValue : 1) * (isNew ? ECON.newBonus : 1);
     yen = Math.max(1, Math.round(yen));
-    s.yen += yen; s.totalYen += yen;
+    s.yen += yen; s.totalYen += yen; m.yen += yen;
+    if (opts.manual) s.stats.manual += 1;
+    this.record(i, k, toy, { yen, holo, isNew, waited, plain: !pity && opts.force === undefined });
     this.events.push({ type: 'pull', machine: i, toy: toy.id, rarity: toy.rarity, holo, newHolo, yen, isNew, starUp: star > before && !isNew ? star : 0, manual: !!opts.manual, pity, tag: opts.tag || '' });
-    if (isNew && toy.rarity !== 'SECRET' && this.seriesComplete(i)) this.events.push({ type: 'set', machine: i });
+    if (had) for (const kind of SET_KINDS) if (!had[kind] && this.c.tiers[i][kind]) this.events.push({ type: 'set', machine: i, kind, mult: SET_BONUS[kind] });
     if (isNew) this.checkWin();
     return toy;
   }
@@ -328,6 +350,36 @@ export class Game {
     }
   }
 
+  // Keeps the STATS page's records (state.records) after a pull.
+  // Luck counts for SSR, UR and SECRET toys that dropped by chance (no secret meter, no golden capsule): the first copy of
+  // an SSR or UR against the capsules its machine had opened, every SECRET against the capsules since the last one.
+  record(i, k, toy, { yen, holo, isNew, waited, plain }) {
+    const R = this.s.records;
+    if (!R.big || yen > R.big.yen) R.big = { toy: toy.id, yen, holo };
+    if (!plain || !LUCKY[toy.rarity]) return;
+    const secret = toy.rarity === 'SECRET';
+    if (!secret && !isNew) return;
+    const w = this.weights(i); const odds = w.reduce((a, b) => a + b, 0) / w[k];
+    const wait = secret ? waited : this.s.machines[i].pulls;
+    const x = odds / wait;
+    if (!R.lucky || x > R.lucky.x) { R.lucky = { toy: toy.id, wait, odds, x }; this.events.push({ type: 'lucky', toy: toy.id, wait, odds, x }); }
+  }
+  // What the STATS page shows that is not a plain counter:
+  // { byRarity: { N: copies pulled, ... }, favorite: { toy, n } | null, machines: [{ pulls, yen, perSec }], best: machine index or -1 }
+  report() {
+    const s = this.s; const byRarity = {}; let favorite = null;
+    for (const r of RARITY_ORDER) byRarity[r] = 0;
+    for (const t of TOYS) {
+      const n = s.toys[t.id]?.n || 0;
+      byRarity[t.rarity] += n;
+      if (n > 0 && (!favorite || n > favorite.n)) favorite = { toy: t.id, n };
+    }
+    const machines = s.machines.map((m, i) => ({ pulls: m.pulls, yen: m.yen, perSec: m.unlocked && m.helper ? this.autoRate(i) * this.pullEV(i, false) : 0 }));
+    let best = -1;
+    machines.forEach((m, i) => { if (m.yen > 0 && (best < 0 || m.yen > machines[best].yen)) best = i; });
+    return { byRarity, favorite, machines, best };
+  }
+
   // Skip ahead without animating: the lucky cats keep cranking (used for offline time and hidden tabs).
   // Returns what happened: { seconds, yen, pulls, newToys: [ids], secrets }.
   fastForward(seconds, { cap = Infinity, countPlay = true } = {}) {
@@ -344,6 +396,7 @@ export class Game {
       const w = this.weights(i);
       const sum = w.reduce((a, b) => a + b, 0);
       const mult = this.machineMult(i) * this.globalMult(false);
+      let paid = 0;
       SERIES[i].toys.forEach((toy, k) => {
         let c = roundR(n * (w[k] / sum));
         if (k === SECRET_SLOT) {
@@ -357,10 +410,10 @@ export class Game {
         const st = Math.max(1, starsFor(rec.n));
         const h = roundR(c * this.holoChance());
         rec.n += c; rec.holo += h; s.stats.holos += h;
-        out.yen += RARITY[toy.rarity].value * ECON.starValue[st - 1] * mult * (c + h * (ECON.holoValue - 1));
+        paid += RARITY[toy.rarity].value * ECON.starValue[st - 1] * mult * (c + h * (ECON.holoValue - 1));
         out.pulls += c;
       });
-      m.pulls += n;
+      m.pulls += n; m.yen += Math.round(paid); out.yen += paid;
     }
     out.yen = Math.round(out.yen);
     s.yen += out.yen; s.totalYen += out.yen; s.pulls += out.pulls;
@@ -392,7 +445,7 @@ export class Game {
       b.helper = Math.min(ECON.helper.max, Math.floor(num(m.helper, 0)));
       b.value = Math.floor(num(m.value, 0));
       b.luck = Math.min(ECON.luck.max, Math.floor(num(m.luck, 0)));
-      b.pulls = num(m.pulls, 0); b.since = num(m.since, 0);
+      b.pulls = num(m.pulls, 0); b.since = num(m.since, 0); b.yen = num(m.yen, 0);
     });
     for (const t of TOYS) {
       const r = src.toys?.[t.id];
@@ -404,6 +457,10 @@ export class Game {
     st.golden.wait = num(src.golden?.wait, base.golden.wait);
     st.golden.left = Math.min(ECON.golden.life, num(src.golden?.left, 0));
     for (const k of Object.keys(base.stats)) st.stats[k] = num(src.stats?.[k], 0);
+    if (src.stats?.manual === undefined) st.stats.manual = Math.min(st.pulls, st.stats.cranks); // saves from before the STATS page: at least one capsule a crank
+    const big = src.records?.big; const lucky = src.records?.lucky;
+    if (big && TOY[big.toy] && num(big.yen, 0) > 0) st.records.big = { toy: big.toy, yen: big.yen, holo: !!big.holo };
+    if (lucky && TOY[lucky.toy] && num(lucky.wait, 0) >= 1 && num(lucky.odds, 0) > 0) st.records.lucky = { toy: lucky.toy, wait: lucky.wait, odds: lucky.odds, x: lucky.odds / lucky.wait };
     st.focus = st.machines[src.focus]?.unlocked ? src.focus : 0;
     const game = new Game(seed, st);
     game.savedAt = num(data.at, 0);

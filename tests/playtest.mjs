@@ -2,8 +2,8 @@
 // Rule checks on the pure logic, then the bot plays whole games.
 // Exit code 0 = pass, 1 = fail. Update the bot when the mechanic changes;
 // never delete checks to make it pass.
-import { SERIES, TOYS, TOY, RARITY, SLOTS, SECRET_SLOT, ECON, SHOP, TOTAL_TOYS, REGULAR_TOYS, fmt, fmtTime } from '../game/js/data.js';
-import { Game, newState, starsFor } from '../game/js/logic.js';
+import { SERIES, TOYS, TOY, RARITY, RARITY_ORDER, SLOTS, SECRET_SLOT, ECON, SHOP, TOTAL_TOYS, REGULAR_TOYS, fmt, fmtTime } from '../game/js/data.js';
+import { Game, newState, starsFor, SET_KINDS, SET_BONUS } from '../game/js/logic.js';
 import { Bot, applyAction } from '../game/js/bot.js';
 import { ART, toySVG } from '../game/js/toyart.js';
 
@@ -83,6 +83,69 @@ function checkRules() {
   full.recount();
   check(full.seriesComplete(0) && full.sets === 1 && !full.seriesComplete(1), 'the 15 regular toys complete a series');
   check(full.score() === 5 * 1 + 4 * 2 + 3 * 5 + 2 * 15 + 60, 'the leaderboard score counts rarity points per star');
+
+  // the three sets of a series: SET (15 regular toys), FULL SET (the SECRET too), RAINBOW SET (all 16 in HOLO)
+  const near = (x, y) => Math.abs(x - y) < 1e-9;
+  const secretToy = SERIES[0].toys[SECRET_SLOT];
+  check(SET_KINDS.join() === 'set,full,rainbow' && SET_BONUS.full > SET_BONUS.set && SET_BONUS.rainbow > SET_BONUS.full, 'the bigger sets pay more: SET, then FULL SET, then RAINBOW SET');
+  check(near(full.setMult(), ECON.setBonus) && full.setsOf(0).set && !full.setsOf(0).full && !full.setsOf(1).set, 'a SET multiplies all yen once');
+  const cSet = full.collectionMult();
+  full.s.toys[secretToy.id] = { n: 1, holo: 0 }; full.recount();
+  check(full.setsOf(0).full && full.c.fullSets === 1 && near(full.setMult(), ECON.setBonus * ECON.fullSetBonus), 'the SECRET on top of the 15 makes a FULL SET');
+  check(full.collectionMult() > cSet * ECON.secretBonus * ECON.fullSetBonus, 'a FULL SET pays on top of the SECRET\'s own bonus');
+  for (const t of SERIES[0].toys.slice(0, 15)) full.s.toys[t.id].holo = 1;
+  full.recount();
+  check(!full.setsOf(0).rainbow && full.c.rainbowSets === 0, '15 HOLO toys without a HOLO SECRET are not a RAINBOW SET');
+  full.s.toys[secretToy.id].holo = 1; full.recount();
+  check(full.setsOf(0).rainbow && near(full.setMult(), ECON.setBonus * ECON.fullSetBonus * ECON.rainbowSetBonus), 'all 16 in HOLO make a RAINBOW SET, on top of the other two');
+  const lone = new Game(6); lone.s.toys[secretToy.id] = { n: 3, holo: 1 }; lone.recount();
+  check(near(lone.setMult(), 1) && !lone.setsOf(0).full, 'a SECRET alone is no set');
+  const kept = Game.load(full.serialize(1000), 6);
+  check(near(kept.setMult(), full.setMult()) && kept.setsOf(0).rainbow, 'the sets come back from a save');
+  // the events the page celebrates: each set is announced once, the moment it is finished
+  const setEvents = (g) => g.events.filter((e) => e.type === 'set').map((e) => `${e.kind} x${e.mult}`).join();
+  const ev = new Game(8);
+  for (const t of SERIES[0].toys.slice(1, 15)) ev.s.toys[t.id] = { n: 1, holo: 0 };
+  ev.recount();
+  for (let k = 0; k < 3000 && !ev.setsOf(0).set; k++) ev.pull(0);
+  check(setEvents(ev) === `set x${ECON.setBonus}`, 'finishing the 15 announces the SET');
+  ev.events.length = 0; ev.s.machines[0].since = ev.pityAt(0) - 1; ev.pull(0);
+  check(setEvents(ev) === `full x${ECON.fullSetBonus}`, 'the SECRET then announces the FULL SET');
+  for (const t of SERIES[0].toys) ev.s.toys[t.id].holo = t === SERIES[0].toys[0] ? 0 : 1;
+  ev.recount(); ev.events.length = 0; ev.s.shop.holo = SHOP.find((u) => u.id === 'holo').max;
+  for (let k = 0; k < 60000 && !ev.setsOf(0).rainbow; k++) ev.pull(0);
+  check(setEvents(ev) === `rainbow x${ECON.rainbowSetBonus}`, 'the last HOLO copy announces the RAINBOW SET, once');
+
+  // the STATS page: where the yen came from, the biggest capsule and the luckiest pull
+  const st = new Game(9);
+  check(st.s.records.big === null && st.s.records.lucky === null && st.report().best === -1 && st.report().favorite === null, 'a new game has no records yet');
+  st.pull(0, { force: 0, manual: true });
+  check(st.s.stats.manual === 1 && st.s.machines[0].yen === st.s.totalYen && st.s.records.big.toy === SERIES[0].toys[0].id && st.s.records.big.yen === st.s.totalYen, 'a capsule counts for its machine and can be the biggest one');
+  check(st.s.records.lucky === null, 'a golden capsule\'s toy and a common toy are never the luckiest pull');
+  st.s.machines[1].unlocked = true;
+  for (let k = 0; k < 400; k++) { st.pull(0); st.pull(1); }
+  const rp = st.report();
+  check(near(st.s.machines[0].yen + st.s.machines[1].yen, st.s.totalYen) && rp.best === 1 && rp.machines[1].yen > rp.machines[0].yen, 'every yen is counted for the machine that paid it, and the best machine is the one that paid most');
+  check(RARITY_ORDER.reduce((a, r) => a + rp.byRarity[r], 0) === st.s.pulls && rp.byRarity.N > rp.byRarity.R && rp.byRarity.R > rp.byRarity.SR && rp.favorite.n === Math.max(...Object.values(st.s.toys).map((r) => r.n)), 'the report counts the capsules of every rarity and the most pulled toy');
+  const lk = st.s.records.lucky;
+  check(lk && ['SSR', 'UR', 'SECRET'].includes(TOY[lk.toy].rarity) && lk.wait >= 1 && near(lk.x, lk.odds / lk.wait) && st.events.some((e) => e.type === 'lucky' && e.toy === lk.toy), 'the first SSR or better is the luckiest pull so far, and it is announced');
+  const lucky = new Game(10); const urOdds = 1 / lucky.odds(0)[14];
+  lucky.s.machines[0].pulls = 9999; lucky.pull(0, { force: 14 });
+  check(lucky.s.records.lucky === null, 'a forced toy is no luck');
+  lucky.s.machines[0].since = lucky.pityAt(0) - 1; lucky.pull(0);
+  check(lucky.secrets === 1 && lucky.s.records.lucky === null, 'a SECRET from a full secret meter is no luck');
+  lucky.record(0, SECRET_SLOT, secretToy, { yen: 5, holo: false, isNew: false, waited: 50, plain: true });
+  const sx = lucky.s.records.lucky;
+  check(sx.toy === secretToy.id && sx.wait === 50 && sx.odds > 200000 && sx.x > 4000, 'a SECRET after 50 capsules is thousands of times luckier than average');
+  lucky.record(0, 14, SERIES[0].toys[14], { yen: 5, holo: false, isNew: true, waited: 1, plain: true });
+  check(lucky.s.records.lucky.toy === secretToy.id && urOdds > 500, 'a less lucky pull does not replace the record');
+  const back = Game.load(lucky.serialize(1000), 3);
+  check(canon(back.s.records) === canon(lucky.s.records) && back.s.machines[0].yen === lucky.s.machines[0].yen, 'records and machine earnings come back from a save');
+  const older = JSON.parse(lucky.serialize(1000)); delete older.s.records; delete older.s.stats.manual; older.s.stats.cranks = 1; for (const m of older.s.machines) delete m.yen;
+  const rep = Game.load(JSON.stringify(older), 3);
+  check(rep && rep.s.records.big === null && rep.s.records.lucky === null && rep.s.machines[0].yen === 0 && rep.s.stats.manual === 1, 'a save from before the STATS page loads with empty records');
+  const junk = JSON.parse(lucky.serialize(1000)); junk.s.records = { big: { toy: 'nope', yen: 5 }, lucky: { toy: secretToy.id, wait: 0, odds: -1 } };
+  check(Game.load(JSON.stringify(junk), 3).s.records.big === null && Game.load(JSON.stringify(junk), 3).s.records.lucky === null, 'broken records in a save are dropped');
 
   // buying
   const b = new Game(7);
