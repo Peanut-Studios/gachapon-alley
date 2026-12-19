@@ -9,7 +9,8 @@ export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 export const REDUCED = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const yen = (n) => `¥${fmt(n)}`;
 // "1 in N" for a chance p.
-export const oneIn = (p) => (p > 0 ? `1 in ${fmt(1 / p)}` : 'never');
+// Odds as "1 in N", rounded the same way everywhere: one decimal under 100, whole numbers above.
+export const oneIn = (p) => (p > 0 ? `1 in ${1 / p < 99.95 ? (1 / p).toFixed(1).replace(/\.0$/, '') : fmt(Math.round(1 / p))}` : 'never');
 export const pct = (x, digits = 0) => `${(x * 100).toFixed(digits)}%`;
 
 export function txt(el, v) {

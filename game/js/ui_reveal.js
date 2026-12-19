@@ -10,17 +10,40 @@ const MAX_CARDS = 3; const MAX_QUEUE = 6; const MAX_TOASTS = 4;
 const STALE_MS = 6000; // a toast that waited this long for a free slot is dropped
 const REPEAT_MS = 2500; // a card for a repeat SSR / UR pulled by a lucky cat: one every so often
 const UR_REPEAT_MS = 20000; // a banner for a repeat UR pulled by a lucky cat: one every so often
+// The player's popup choice (Settings), saved in the browser next to the sound settings, not in the game save.
+// toys: the rarest-or-better rule for GET! cards, banners and the side-machine notice.
+//   'all' = every new toy and SSR or better, 'ssr' = SSR or better only, 'ur' = ULTRA RARE and SECRET only, 'secret' = SECRET only.
+// notices: the small messages that are news but not needed (FEVER, golden capsules, new stars). Off = only what matters.
+export const POPUP_LEVELS = ['all', 'ssr', 'ur', 'secret'];
+const POPUP_KEY = 'gachapon-alley.popups';
+const POPUP_MIN = { all: 0, ssr: RANK.SSR, ur: RANK.UR, secret: RANK.SECRET };
 const UR_ASIDE_MS = 4000; // the small notice for a repeat UR from a machine to the side: one every so often
 
 export function createFx() {
   const toastBox = $('#toasts'); const cardBox = $('#reveals'); const bannerBox = $('#banners');
   const leave = (el, gone) => { el.classList.add('out'); setTimeout(() => { el.remove(); if (gone) gone(); }, OUT_MS); };
 
+  // ---------- the popup choice ----------
+  const prefs = { toys: 'all', notices: true };
+  const setPrefs = (next) => {
+    if (next && POPUP_LEVELS.includes(next.toys)) prefs.toys = next.toys;
+    if (next && typeof next.notices === 'boolean') prefs.notices = next.notices;
+  };
+  try { setPrefs(JSON.parse(localStorage.getItem(POPUP_KEY) || 'null')); } catch { /* no storage, or not ours: keep the defaults */ }
+  const popups = {
+    get: () => ({ ...prefs }),
+    set(next) { setPrefs(next); try { localStorage.setItem(POPUP_KEY, JSON.stringify(prefs)); } catch { /* blocked storage: play on */ } return { ...prefs }; },
+    // Is a popup about this rarity wanted?
+    wants: (rarity) => RANK[rarity] >= POPUP_MIN[prefs.toys],
+  };
+
   // ---------- toasts ----------
   let showing = 0; const waiting = [];
   // opts: kind ('good' | 'bad' | 'gold' | 'pink'), ms, icon (icon name), low (drop it when the stack is busy),
-  // must (show it now even when the stack is full: for the one thing the player has to know)
+  // must (show it now even when the stack is full: for the one thing the player has to know),
+  // chatter (news the player can switch off in Settings: FEVER, golden capsules, new stars)
   function toast(html, opts = {}) {
+    if (opts.chatter && !prefs.notices) return;
     if (showing >= MAX_TOASTS && !opts.must) {
       if (!opts.low && waiting.length < 6) waiting.push([html, opts, performance.now()]);
       return;
@@ -74,6 +97,7 @@ export function createFx() {
   function pull(e, focused = true) {
     const now = performance.now();
     const fresh = e.isNew || e.newHolo; const mine = e.manual || e.tag === 'ten';
+    if (!popups.wants(e.rarity)) return; // the player asked for fewer popups (Settings)
     if (e.rarity === 'UR' && !focused && !mine) {
       if (!fresh && now - lastAside < UR_ASIDE_MS) return;
       lastAside = now;
@@ -111,5 +135,5 @@ export function createFx() {
     for (const c of live.splice(0)) c.el.remove();
     if (banner) { banner.el.remove(); banner = null; }
   }
-  return { toast, pull, tick, clear, counts: () => ({ cards: live.length, queue: queue.length, banner: !!banner }) };
+  return { toast, pull, tick, clear, popups, counts: () => ({ cards: live.length, queue: queue.length, banner: !!banner }) };
 }

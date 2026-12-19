@@ -19,7 +19,7 @@ export function createUI({ game: first, scene, audio, actions, firstTime = false
   const st = { tab: 'machine', mult: 1 };
   const fx = createFx();
   const deny = (el) => shake(el);
-  const ctx = { get game() { return game; }, st, scene, audio, actions, toast: (h, o) => fx.toast(h, o), deny, soundChanged: () => drawSound() };
+  const ctx = { get game() { return game; }, st, scene, audio, actions, toast: (h, o) => fx.toast(h, o), popups: fx.popups, deny, soundChanged: () => drawSound() };
   const panels = createPanels(ctx);
   const modals = createModals(ctx);
 
@@ -187,7 +187,7 @@ export function createUI({ game: first, scene, audio, actions, firstTime = false
       switch (e.type) {
         case 'pull':
           fx.pull(e, e.machine === game.s.focus);
-          if (e.starUp && (e.starUp >= 4 || now - starAt > 1500)) { starAt = now; fx.toast(`${esc(TOY[e.toy].name)} ${starRow(e.starUp)}`, { low: true, icon: 'star' }); }
+          if (e.starUp && (e.starUp >= 4 || now - starAt > 1500)) { starAt = now; fx.toast(`${esc(TOY[e.toy].name)} ${starRow(e.starUp)}`, { low: true, chatter: true, icon: 'star' }); }
           break;
         case 'crank':
           if (e.manual) {
@@ -196,14 +196,14 @@ export function createUI({ game: first, scene, audio, actions, firstTime = false
           }
           break;
         case 'unlock': fx.toast(`<b>NEW MACHINE!</b> ${esc(SERIES[e.machine].name)} ${SERIES[e.machine].jp}`, { kind: 'pink', icon: 'capsule', ms: 4000 }); break;
-        case 'lucky': if (e.x >= 3) fx.toast(`<b>LUCKY x${fmt(e.x)}!</b> ${esc(TOY[e.toy].name)} is 1 in ${fmt(e.odds)}, and it took ${fmt(e.wait)} capsule${e.wait === 1 ? '' : 's'}`, { kind: 'pink', icon: 'star', ms: 6000 }); break;
+        case 'lucky': if (e.x >= 3 && fx.popups.wants(TOY[e.toy].rarity)) fx.toast(`<b>LUCKY x${fmt(e.x)}!</b> ${esc(TOY[e.toy].name)} is 1 in ${fmt(Math.round(e.odds))}, and it took ${fmt(e.wait)} capsule${e.wait === 1 ? '' : 's'}`, { kind: 'pink', icon: 'star', ms: 6000 }); break;
         case 'set': fx.toast(`<b>${SET_NAME[e.kind]}${e.kind === 'set' ? ' COMPLETE' : ''}!</b> ${esc(SERIES[e.machine].name)}: all yen x${e.mult}${e.kind === 'set' ? '' : ' more'}`, { kind: 'gold', icon: 'crown', ms: e.kind === 'set' ? 4500 : 7000, must: e.kind !== 'set' }); break;
-        case 'fever': fx.toast(`<b>FEVER!</b> フィーバー Every machine pays x${fmt(e.mult)} for ${Math.round(e.time)}s`, { kind: 'pink', icon: 'bulb', low: true }); break;
-        case 'golden': fx.toast('<b>ラッキー!</b> A golden capsule: catch it!', { kind: 'gold', icon: 'goldcap', low: true }); break;
+        case 'fever': fx.toast(`<b>FEVER!</b> フィーバー Every machine pays x${fmt(e.mult)} for ${Math.round(e.time)}s`, { kind: 'pink', icon: 'bulb', low: true, chatter: true }); break;
+        case 'golden': fx.toast('<b>ラッキー!</b> A golden capsule: catch it!', { kind: 'gold', icon: 'goldcap', low: true, chatter: true }); break;
         case 'goldenClaim':
-          if (e.kind === 'yen') fx.toast(`<b>大当たり!</b> +${yen(e.yen)}`, { kind: 'gold', icon: 'yen', ms: 3200 });
-          else if (e.kind === 'fever') fx.toast('<b>INSTANT FEVER!</b> フィーバー', { kind: 'gold', icon: 'goldcap', ms: 3200 });
-          else fx.toast(`<b>10-PULL!</b> Ten capsules, the last one SR or better`, { kind: 'gold', icon: 'goldcap', ms: 3200 });
+          if (e.kind === 'yen') fx.toast(`<b>大当たり!</b> +${yen(e.yen)}`, { kind: 'gold', icon: 'yen', ms: 3200, chatter: true });
+          else if (e.kind === 'fever') fx.toast('<b>INSTANT FEVER!</b> フィーバー', { kind: 'gold', icon: 'goldcap', ms: 3200, chatter: true });
+          else fx.toast(`<b>10-PULL!</b> Ten capsules, the last one SR or better`, { kind: 'gold', icon: 'goldcap', ms: 3200, chatter: true });
           bump(el.yen, 1.15);
           break;
         case 'win': modals.ending('win'); break;

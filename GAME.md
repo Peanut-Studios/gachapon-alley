@@ -22,7 +22,9 @@ some REALLY rare ones, and a leaderboard (2026-12-18). No size limit: make it go
   always shows the next one.
 - **Per machine:** Lucky Cat (cranks for you, up to 15 a second; each machine has its own cat, dressed for its
   series), Premium Capsules (value, x2 every 10 levels), Lucky Charm (better odds, a shorter secret meter: a full
-  charm about triples the UR odds, to 1 in ~460, and takes the secret meter from 500K to 300K capsules).
+  charm about doubles the UR odds, from 1 in 990 to 1 in 464, and takes the secret meter from 500K to 300K capsules).
+  Every odds number on the page (charm row, its hover text, secret meter, toy card, luckiest pull) is the chance of
+  one capsule, from `Game.chances()`: the hover lists R, SR, SSR, UR, SECRET and the meter, now and after buying.
 - **Shop (all machines):** Neon Sign, Power Grip, Twin Capsules, Holo Foil, Long Fever, Fever Lights, Lucky Bell, Night Shift.
 - **FEVER:** your own cranks fill a gauge (the cats add a trickle). Full gauge = 12 seconds of x3 yen on every machine (not only the one on stage), lights and faster music.
 - **Golden capsule:** turns up every minute or two and waits 18 seconds. Click it: a pile of yen, instant FEVER, or a
@@ -30,6 +32,11 @@ some REALLY rare ones, and a leaderboard (2026-12-18). No size limit: make it go
 - **Idle:** the cats keep cranking in a hidden tab and while the game is closed (2 hours, up to 24 with Night Shift).
 - **Saving:** automatic, in the browser (`localStorage`), every 5 seconds and on every purchase. Export / import a save
   code, and a reset, in Settings.
+- **Popups (z, 2026-12-19: "an option to minimize/customize the number of popups", "i only want to be informed about
+  mega rare"):** two rows in Settings. POPUPS picks which toys get a GET! card, a banner or a notice: ALL (every new
+  toy, and SSR or better), SSR+, UR+ or SECRET only. NOTICES switches the small messages for FEVER, golden capsules
+  and new stars; off keeps only the big news (sets, records, new machines) and answers to your own clicks. The choice
+  is saved in the browser with the sound settings, and changes nothing about the rules.
 - **Leaderboard:** collector score (rarity points x stars, more for HOLO), with a name. Needs the score server in
   `server/`; the board is hidden while `LEADERBOARD_URL` is empty.
 - **Controls:** click or tap the crank (or the big CRANK button); hold to keep cranking. Space = crank, 1 to 8 = machine.

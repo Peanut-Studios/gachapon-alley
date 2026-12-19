@@ -4,6 +4,7 @@
 import { SERIES, TOY, RARITY, RARITY_ORDER, ECON, REGULAR_TOYS, TOTAL_TOYS, SECRET_SLOT, fmt, fmtTime } from './data.js';
 import { leaderboard } from './leaderboard.js';
 import { toySVG } from './toyart.js';
+import { POPUP_LEVELS } from './ui_reveal.js';
 import { $, esc, txt, html, icon, yen, oneIn, rarTag, starRow, toyKey } from './ui_dom.js';
 
 const X = `<button class="m-x" data-act="close" aria-label="Close">${icon('x')}</button>`;
@@ -74,7 +75,7 @@ export function createModals(ctx) {
     const fill = () => {
       const g = G(); const n = g.copies(id); const st = g.stars(id); const next = g.nextStarAt(id);
       const f = (name) => $(`[data-f="${name}"]`, card);
-      txt(f('odds'), oneIn(g.odds(toy.machine)[toy.index]));
+      txt(f('odds'), oneIn(g.chances(toy.machine)[toy.index]));
       txt(f('copies'), fmt(n)); txt(f('holo'), fmt(g.holoCopies(id)));
       html(f('stars'), `${starRow(st)} ${next ? `${fmt(n)} / ${fmt(next)}` : 'MAX'}`);
       txt(f('pays'), `${yen(g.toyValue(toy))}${n ? '' : ` (first one x${ECON.newBonus})`}`);
@@ -140,11 +141,17 @@ export function createModals(ctx) {
       el.className = i.off || !i.ok ? 'bad' : 'ok';
       txt(el, i.off ? 'saving is off (nosave)' : !i.ok ? 'this browser blocks saving!' : i.at ? `saved ${Math.max(0, Math.round((Date.now() - i.at) / 1000))} s ago` : 'not saved yet');
     };
+    const P = ctx.popups; const POPUP_LABEL = { all: 'ALL', ssr: 'SSR+', ur: 'UR+', secret: 'SECRET' };
+    const POPUP_SAYS = { all: 'new toys, SSR and up', ssr: 'SSR and up', ur: 'UR and SECRET', secret: 'SECRET only' };
+    const popSeg = () => { const p = P.get(); return `<span class="seg">${POPUP_LEVELS.map((k) => `<button data-act="pop-${k}" class="${p.toys === k ? 'on' : ''}">${POPUP_LABEL[k]}</button>`).join('')}</span>`; };
+    const popDraw = () => { const p = P.get(); html($('#popSeg', card), popSeg()); txt($('#popSays', card), POPUP_SAYS[p.toys]); html($('#swNotes', card), sw('notes', p.notices)); };
     const toggles = () => { const a = A.get(); html($('#swSfx', card), sw('sfx', a.sfx)); html($('#swMusic', card), sw('music', a.music)); };
     open({ html: () => { const a = A.get(); return `${X}${head('SETTINGS', 'せってい')}`
       + `<div class="set-row"><span><b>SOUND</b>effects</span><span id="swSfx">${sw('sfx', a.sfx)}</span></div>`
       + `<div class="set-row"><span><b>MUSIC</b>♪ city pop</span><span id="swMusic">${sw('music', a.music)}</span></div>`
       + `<div class="set-row"><span><b>VOLUME</b></span><input type="range" id="vol" min="0" max="100" step="1" value="${Math.round(a.volume * 100)}" aria-label="Volume"></div>`
+      + `<div class="set-row" data-tip="Which toys get a <b>GET!</b> card, a banner or a notice.<br>Fewer popups change nothing else: every toy still counts, pays and lands in your zukan."><span><b>POPUPS</b><i id="popSays">${POPUP_SAYS[P.get().toys]}</i></span><span id="popSeg">${popSeg()}</span></div>`
+      + `<div class="set-row" data-tip="The small messages for FEVER, golden capsules and new stars.<br>Off keeps only the big news: sets, records, new machines."><span><b>NOTICES</b>FEVER, golden, stars</span><span id="swNotes">${sw('notes', P.get().notices)}</span></div>`
       + `<div class="set-row"><span><b>NAME</b>for the ranking</span><input class="field" id="nameIn" maxlength="12" placeholder="YOUR NAME" value="${esc(G().s.name)}" autocomplete="off" spellcheck="false" aria-label="Ranking name"></div>`
       + `<div class="set-box"><div class="set-box-h"><b>SAVE</b><span id="saveStat"></span><button class="btn small cyan" data-act="save-now">SAVE NOW</button></div>`
       + `<div class="code-row"><textarea id="saveCode" readonly aria-label="Your save code"></textarea><button class="btn" data-act="copy">${icon('copy')}COPY</button></div>`
@@ -165,6 +172,8 @@ export function createModals(ctx) {
     acts: {
       sfx() { A.set({ sfx: !A.get().sfx }); toggles(); A.ui('click'); ctx.soundChanged(); },
       music() { A.set({ music: !A.get().music }); toggles(); A.ui('click'); ctx.soundChanged(); },
+      notes() { P.set({ notices: !P.get().notices }); popDraw(); A.ui('click'); },
+      ...Object.fromEntries(POPUP_LEVELS.map((k) => [`pop-${k}`, () => { P.set({ toys: k }); popDraw(); A.ui('click'); }])),
       'save-now': () => { const ok = act.save(); status(); A.ui(ok ? 'click' : 'deny'); $('#saveCode', card).value = act.exportSave(); },
       async copy() {
         const box = $('#saveCode', card); box.value = act.exportSave();
@@ -195,7 +204,7 @@ export function createModals(ctx) {
     const recKey = (g, rp) => { const R = g.s.records; return [R.lucky?.toy, R.lucky?.wait, R.big?.toy, R.big?.yen, rp.favorite?.toy, fmt(rp.favorite?.n || 0)].join(); };
     const records = (g, rp) => {
       const R = g.s.records; const L = R.lucky; const B = R.big; const F = rp.favorite;
-      return rec('LUCKIEST PULL', 'ラッキー', L && `${pic(L.toy)}<div class="st-who">${who(L.toy)}<p><b>1 in ${fmt(L.odds)}</b>, and it came after ${L.wait < L.odds ? 'only ' : ''}<b>${fmt(L.wait)}</b> capsule${L.wait === 1 ? '' : 's'}.</p></div>`
+      return rec('LUCKIEST PULL', 'ラッキー', L && `${pic(L.toy)}<div class="st-who">${who(L.toy)}<p><b>${oneIn(1 / L.odds)}</b>, and it came after ${L.wait < L.odds ? 'only ' : ''}<b>${fmt(L.wait)}</b> capsule${L.wait === 1 ? '' : 's'}.</p></div>`
           + `<div class="st-x${L.x >= 2 ? ' hot' : ''}"><b>x${L.x >= 10 ? fmt(L.x) : L.x.toFixed(L.x >= 1 ? 1 : 2)}</b><span>luck</span></div>`, 'Pull an <b>SSR</b>, <b>UR</b> or <b>SECRET</b> toy by chance. The luckiest one is kept here.')
         + rec('BIGGEST CAPSULE', 'おおあたり', B && `${pic(B.toy, B.holo)}<div class="st-who">${who(B.toy)}${B.holo ? '<b class="tag-holo">HOLO</b>' : ''}<p>The best single capsule so far.</p></div><div class="st-x"><b>${yen(B.yen)}</b><span>paid</span></div>`, 'Open a capsule.')
         + rec('MOST PULLED', 'いっぱい', F && `${pic(F.toy)}<div class="st-who">${who(F.toy)}<p>You know this one well.</p></div><div class="st-x"><b>${fmt(F.n)}</b><span>copies</span></div>`, 'Open a capsule.');

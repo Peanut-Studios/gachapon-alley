@@ -124,7 +124,14 @@ export class Game {
       return w * (1 + ECON.luck[t.rarity] * L) * (t.rarity === 'SECRET' ? 1 : lucky);
     });
   }
-  // Chance of each of the 16 toys on a plain pull, with the secret meter folded in.
+  // Chance of each of the 16 toys in one capsule: exactly what pull() rolls. This is the number the page shows
+  // everywhere (charm, secret meter, toy card, luckiest pull). The secret meter's guarantee comes on top.
+  chances(i) {
+    const w = this.weights(i);
+    const sum = w.reduce((a, b) => a + b, 0);
+    return w.map((x) => x / sum);
+  }
+  // Long-run share of each of the 16 toys, with the secret meter folded in (for averages such as pullEV, not for display).
   odds(i) {
     const w = this.weights(i);
     const sum = w.reduce((a, b) => a + b, 0);
@@ -359,7 +366,7 @@ export class Game {
     if (!plain || !LUCKY[toy.rarity]) return;
     const secret = toy.rarity === 'SECRET';
     if (!secret && !isNew) return;
-    const w = this.weights(i); const odds = w.reduce((a, b) => a + b, 0) / w[k];
+    const odds = 1 / this.chances(i)[k];
     const wait = secret ? waited : this.s.machines[i].pulls;
     const x = odds / wait;
     if (!R.lucky || x > R.lucky.x) { R.lucky = { toy: toy.id, wait, odds, x }; this.events.push({ type: 'lucky', toy: toy.id, wait, odds, x }); }
