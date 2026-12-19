@@ -1,6 +1,6 @@
 // The three panes of the right panel: MACHINE (the focused series and its upgrades), SHOP and ZUKAN (the whole
 // collection). Each pane is built once; after that render() only writes the values that changed (ui_dom.js caches).
-import { SERIES, RARITY, ECON, SHOP, REGULAR_TOYS, TOTAL_TOYS, SECRET_SLOT, fmt } from './data.js';
+import { SERIES, RARITY, RARITY_ORDER, SLOTS, ECON, SHOP, REGULAR_TOYS, TOTAL_TOYS, SECRET_SLOT, fmt } from './data.js';
 import { SET_KINDS, SET_BONUS, SET_NAME } from './logic.js';
 import { $, $$, txt, html, cls, sty, attr, keyed, bump, icon, yen, oneIn, toyPic, toyKey } from './ui_dom.js';
 
@@ -70,11 +70,14 @@ export function createPanels(ctx) {
     rows: TRACKS.map((t) => { const row = $(`[data-row="${t.id}"]`, paneM); return { t, row, lv: $('.lv', row), now: $('.up-now', row), btn: $('.buy', row), small: $('.buy small', row), price: $('.buy b', row) }; }),
   };
 
-  // Odds and the secret meter of machine i at another charm level (read only: the level is put back).
+  // What a Lucky Charm at `level` does on machine i (read only: the level is put back):
+  // the chance of one capsule to hold a toy of each rarity (any of its toys), and the length of the secret meter.
   function luckAt(game, i, level) {
     const mc = game.s.machines[i]; const keep = mc.luck;
     mc.luck = level;
-    const out = { odds: game.odds(i), pity: game.pityAt(i) };
+    const p = game.chances(i); const by = {};
+    SLOTS.forEach((r, k) => { by[r] = (by[r] || 0) + p[k]; });
+    const out = { by, pity: game.pityAt(i) };
     mc.luck = keep;
     return out;
   }
@@ -91,8 +94,12 @@ export function createPanels(ctx) {
         tip: `<b>Premium Capsules</b> カプセル<br>Every capsule of this machine pays more.<br>Each level: <u>+${ECON.value.step * 100}%</u> of the base value.<br>Every ${ms} levels: <u>x2 on top</u>.<br>Lv ${nextMs} will be <u>x${num(game.valueMult(nextMs))}</u>.` };
     }
     const a = luckAt(game, i, level); const b = luckAt(game, i, to);
-    return { now: `UR <b>${oneIn(a.odds[14])}</b>${arrow(oneIn(b.odds[14]))}<br>Secret meter <b>${fmt(a.pity)}</b>${arrow(fmt(b.pity))}`,
-      tip: `<b>Lucky Charm</b> おまもり<br>Better odds for every R and rarer toy of this machine, and a shorter secret meter.<br>SSR: ${oneIn(a.odds[12])}${maxed ? '' : ` <u>→ ${oneIn(b.odds[12])}</u>`}<br>UR: ${oneIn(a.odds[14])}${maxed ? '' : ` <u>→ ${oneIn(b.odds[14])}</u>`}<br>SECRET: ${oneIn(a.odds[SECRET_SLOT])}${maxed ? '' : ` <u>→ ${oneIn(b.odds[SECRET_SLOT])}</u>`}` };
+    // The row shows two of the hover's lines (UR and the secret meter), with the very same numbers.
+    const many = { R: 'an R toy', SR: 'an SR toy', SSR: 'an SSR toy', UR: 'the UR toy', SECRET: 'the SECRET' };
+    return { now: `UR <b>${oneIn(a.by.UR)}</b>${arrow(oneIn(b.by.UR))}<br>Secret meter <b>${fmt(a.pity)}</b>${arrow(fmt(b.pity))}`,
+      tip: `<b>Lucky Charm</b> おまもり<br>Rarer toys drop more often from this machine, and its secret meter gets shorter.<br>One capsule holds${maxed ? '' : ` (now <u>→ ${n === 1 ? 'next level' : `+${n} levels`}</u>)`}:<br>`
+        + RARITY_ORDER.filter((r) => r !== 'N').map((r) => `${many[r]}: <b>${oneIn(a.by[r])}</b>${arrow(oneIn(b.by[r]))}`).join('<br>')
+        + `<br>Secret meter: <b>${fmt(a.pity)}</b>${arrow(fmt(b.pity))} capsules` };
   }
 
   function renderMachine(game) {
@@ -119,7 +126,7 @@ export function createPanels(ctx) {
     txt(m.secPct, `${(p * 100).toFixed(p < 0.1 ? 2 : 1)}%`);
     html(m.secTxt, `guaranteed in <b>${fmt(at - since)}</b> capsules`);
     sty(m.secBar, '--w', `${Math.max(p * 100, 0.5).toFixed(2)}%`);
-    attr(m.sec, 'data-tip', `<b>SECRET</b> シークレット<br>Every capsule has a tiny chance (${oneIn(game.odds(i)[SECRET_SLOT])}) to hold this machine's SECRET toy.<br>The meter fills with every capsule: at <u>${fmt(at)}</u> the next one is <u>guaranteed</u>.<br>${got ? 'You own this one. <em>大当たり!</em>' : 'Lucky Charms make the meter shorter.'}`);
+    attr(m.sec, 'data-tip', `<b>SECRET</b> シークレット<br>Every capsule has a tiny chance (${oneIn(game.chances(i)[SECRET_SLOT])}) to hold this machine's SECRET toy.<br>The meter fills with every capsule: at <u>${fmt(at)}</u> the next one is <u>guaranteed</u>.<br>${got ? 'You own this one. <em>大当たり!</em>' : 'Lucky Charms make the meter shorter.'}`);
     // buy amount
     for (const b of m.mults) cls(b, 'on', b.dataset.mult === String(mult));
     // upgrades

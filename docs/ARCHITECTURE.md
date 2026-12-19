@@ -49,7 +49,7 @@ Rules stay pure and Node-runnable: `data.js`, `logic.js`, `rng.js`, `bot.js`, `t
 Read:
 `owned`, `regular`, `secrets`, `holos`, `sets`, `feverOn`, `score()`, `copies(id)`, `holoCopies(id)`, `stars(id)` (0..5), `nextStarAt(id)`,
 `seriesOwned(i)`, `seriesComplete(i)`, `setsOf(i)` -> `{ set, full, rainbow, have, shiny, secret, secretShiny }`, `setMult()`, `report()` (what the STATS page shows: `{ byRarity, favorite, machines: [{ pulls, yen, perSec }], best }`), `toyValue(toy)`, `pullEV(i)`, `incomePerSec()`, `helperRate(i)`, `autoRate(i)`,
-`odds(i)` (chance of each of the 16 toys), `pityAt(i)` (pulls at which the secret meter guarantees a SECRET; progress is `s.machines[i].since`),
+`chances(i)` (chance of each of the 16 toys in one capsule: what `pull()` rolls, and the only odds the page shows), `odds(i)` (long-run share of each toy with the secret meter folded in: for averages, not for display), `pityAt(i)` (pulls at which the secret meter guarantees a SECRET; progress is `s.machines[i].since`),
 `collectionMult()`, `globalMult()`, `valueMult(level)`, `manualCapsules()`, `feverMult()`, `feverTime()`, `holoChance()`, `twinChance()`, `offlineCap()`,
 `machineCost(i)`, `nextMachine()` (index or -1), `upgradeQuote(i, track, count)` -> `{ n, cost, maxed }` (count: number or `'max'`),
 `trackMax(track)`, `shopCost(id)`, `shopMaxed(id)`, `cool` (seconds until the next manual crank).
@@ -134,6 +134,7 @@ ui.welcomeBack(summary);   // the fastForward() result after loading a save
 | `#modal.on`, `[data-act="close"]` | the modal and its close / continue button |
 | `[data-toy="<id>"]` | every toy picture (`toySVG` adds it) |
 | `#btnStats`, `[data-act="stats"]`, `#modalCard [data-f="<name>"]` | the STATS button (top bar and ZUKAN) and the fields of its page (`caps`, `hand`, `records`, `machines`, `rarity`, ...) |
+| `[data-act="pop-all" / "pop-ssr" / "pop-ur" / "pop-secret"]`, `[data-act="notes"]`, `#popSeg` | Settings: which toys get popups, and the switch for small notices. Kept by `ui_reveal.js` in `localStorage` under `gachapon-alley.popups` as `{ toys, notices }` (not in the game save); `fx.popups.wants(rarity)` and the `chatter` toast option apply it |
 | `#mSet`, `#mSetName`, `#mSetTxt` | the set meter of the focused machine: the set it has and the next one |
 
 `window.__pw = { game, actions, advance(seconds), save(), fresh() }`: `game` is a getter for the live `Game`; `advance` runs the rules forward in small steps (with events handled) so CI does not wait in real time.

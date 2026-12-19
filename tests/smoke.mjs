@@ -212,11 +212,17 @@ try {
   // Looking at another machine drops the plain capsules still rolling at the one you left.
   const aside = await page.evaluate(async () => {
     const g = window.__pw.game; const sc = window.__pw.scene; const other = g.s.focus === 0 ? 1 : 0;
-    // A repeat UR from the side is rationed to one notice every 4 real seconds, and the bot's run may just have had one.
-    if (g.copies(window.__t.data.SERIES[other].toys[14].id) > 0) await new Promise((r) => setTimeout(r, 4200));
+    // A NEW toy always gets its notice; repeats are rationed to one every 4 real seconds, and the cats at the side machines
+    // pull repeats all the time. So the toy is taken out of the collection for the pull, and its copies are put back after.
+    const toy = window.__t.data.SERIES[other].toys[14]; const keep = g.s.toys[toy.id]; delete g.s.toys[toy.id]; g.recount();
+    const mine = () => [...document.querySelectorAll('#toasts .toast.ur')].filter((el) => el.textContent.includes(toy.name) && el.textContent.includes('NEW!')).length;
     const banners = document.querySelectorAll('#banners .banner').length; const pops = sc.fx.pops.length;
     g.pull(other, { force: 14 }); window.__pw.advance(0.1);
-    const out = { notice: !!document.querySelector('#toasts .toast.ur'), banners: document.querySelectorAll('#banners .banner').length - banners, pops: sc.fx.pops.length - pops };
+    const out = { notice: mine() === 1, banners: document.querySelectorAll('#banners .banner').length - banners, pops: sc.fx.pops.length - pops };
+    const urs = document.querySelectorAll('#toasts .toast.ur').length;
+    g.pull(other, { force: 14 }); window.__pw.advance(0.1);
+    out.repeat = document.querySelectorAll('#toasts .toast.ur').length - urs; // a repeat right after it: no second notice
+    if (keep) { g.s.toys[toy.id].n += keep.n; g.s.toys[toy.id].holo += keep.holo; g.recount(); }
     for (let k = 0; k < 6; k++) g.pull(g.s.focus, { force: 0, manual: true });
     window.__pw.advance(0.05);
     const back = g.s.focus; const here = (p) => !p.big && p.mx === sc.machineX(back); // the new machine's own capsules do not count
@@ -228,7 +234,7 @@ try {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     return out;
   });
-  check(aside.notice && aside.banners === 0 && aside.pops <= 0, `an ULTRA RARE from a machine to the side gets a small notice, not a banner (${JSON.stringify(aside)})`);
+  check(aside.notice && aside.repeat === 0 && aside.banners === 0 && aside.pops <= 0, `an ULTRA RARE from a machine to the side gets a small notice, not a banner (${JSON.stringify(aside)})`);
   check(aside.rolling > 0 && aside.left === 0, `looking at another machine drops the capsules rolling at the old one (${aside.rolling} then ${aside.left})`);
   await shot('6b-ultra-rare-aside');
   const before = await page.evaluate(() => window.__pw.game.s.stats.goldens);
@@ -335,7 +341,8 @@ try {
   await page.evaluate(() => {
     const { TOYS, SAVE_KEY } = window.__t.data; const d = JSON.parse(window.__pw.game.serialize()); const s = d.s;
     Object.assign(s, { yen: 8.4e15, totalYen: 3.1e16, pulls: 2.1e6, playTime: 3300, focus: 5, name: 'MOCHI' });
-    s.machines = s.machines.map((m, i) => ({ unlocked: true, helper: 30 - i, value: 44 - i * 4, luck: 10 - i, pulls: 3e5 - i * 3e4, since: 310000 - i * 37000 }));
+    // Machine 8 has no lucky cat yet: its capsules would sooner or later drop the one missing toy and start the ending too early.
+    s.machines = s.machines.map((m, i) => ({ unlocked: true, helper: i === 7 ? 0 : 30 - i, value: 44 - i * 4, luck: 10 - i, pulls: 3e5 - i * 3e4, since: 310000 - i * 37000 }));
     const base = { N: 5200, R: 2300, SR: 940, SSR: 430, UR: 37, SECRET: 1 };
     s.toys = {};
     TOYS.forEach((t, k) => {
@@ -365,6 +372,27 @@ try {
   await page.evaluate(() => { const g = window.__pw.game; g.s.focus = 0; window.__pw.advance(0.3); });
   const setMeter = await page.evaluate(() => ({ name: document.querySelector('#mSetName').textContent, txt: document.querySelector('#mSetTxt').textContent, tip: document.querySelector('#mSet').dataset.tip }));
   check(setMeter.name === 'FULL SET' && /HOLO \d+ \/ 16/.test(setMeter.txt) && setMeter.tip.includes('RAINBOW SET'), `the set meter shows the set you have and the next one (${setMeter.name}: ${setMeter.txt})`);
+  // Lucky Charm: the row, its hover text, the toy card and the rules all give the same odds, before and after buying
+  const charm = await page.evaluate(async () => {
+    const g = window.__pw.game; const T = window.__t.data; g.s.focus = 1; g.s.machines[1].luck = 3; g.s.yen = Math.max(g.s.yen, 1e40); window.__pw.advance(0.3);
+    const strip = (h) => h.replace(/<br>/g, '\n').replace(/<[^>]+>/g, '');
+    const read = () => { const row = document.querySelector('[data-row="luck"]'); return { now: strip(row.querySelector('.up-now').innerHTML), tip: strip(row.dataset.tip), real: Math.round(1 / g.chances(1)[14]), sec: Math.round(1 / g.chances(1)[15]), pity: g.pityAt(1) }; };
+    const a = read();
+    document.querySelector('[data-mult="1"]').click(); window.__pw.advance(0.3);
+    const a1 = read();
+    document.querySelector('[data-upgrade="luck"]').click(); window.__pw.advance(0.3);
+    const b = read();
+    document.querySelector(`#mGrid [data-card="${T.SERIES[1].toys[14].id}"]`).click(); window.__pw.advance(0.3);
+    const card = document.querySelector('#modalCard [data-f="odds"]').textContent;
+    document.querySelector('#modal.on [data-act="close"]').click();
+    return { a: a1, b, card, level: g.s.machines[1].luck, f: (n) => T.fmt(n) };
+  });
+  const urOf = (t) => (t.match(/UR(?: toy)?:? 1 in ([\d.,KM]+) → 1 in ([\d.,KM]+)/) || []).slice(1);
+  const [rowNow, rowNext] = urOf(charm.a.now); const [tipNow, tipNext] = urOf(charm.a.tip); const [rowNow2] = urOf(charm.b.now);
+  check(charm.level === 4 && rowNow === String(charm.a.real) && rowNow === tipNow && rowNext === tipNext, `the Lucky Charm's row and its hover text show the same real odds (UR 1 in ${rowNow} → 1 in ${rowNext})`);
+  check(rowNow2 === rowNext && rowNow2 === String(charm.b.real) && charm.card === `1 in ${charm.b.real}`, `after buying, the odds are the ones it promised, on the toy card too (${charm.card})`);
+  check(/an SSR toy: 1 in [\d.]+ →/.test(charm.a.tip) && /the SECRET: 1 in \d+K →/.test(charm.a.tip) && /Secret meter: \d+K → \d+K capsules/.test(charm.a.tip), 'the hover text lists every rarity the charm changes and the secret meter');
+  await page.evaluate(() => { const g = window.__pw.game; g.s.focus = 0; window.__pw.advance(0.3); });
   // STATS, on a save from before the page existed (no records in it)
   await page.click('#btnStats');
   const st0 = await page.evaluate(() => { const g = window.__pw.game; const q = (f) => document.querySelector(`#modalCard [data-f="${f}"]`); return {
@@ -389,7 +417,27 @@ try {
   await page.click('[data-act="sfx"]');
   check(await page.evaluate(() => document.querySelector('[data-act="sfx"]').textContent === 'OFF'), 'the sound switch flips');
   await page.click('[data-act="sfx"]');
+  // POPUPS: only ULTRA RARE and SECRET, and no small notices
+  await page.click('[data-act="pop-ur"]'); await page.click('[data-act="notes"]');
+  const popSet = await page.evaluate(() => ({ on: [...document.querySelectorAll('#popSeg button.on')].map((x) => x.textContent).join(), notes: document.querySelector('[data-act="notes"]').textContent, says: document.querySelector('#popSays').textContent, saved: localStorage.getItem('gachapon-alley.popups') }));
+  check(popSet.on === 'UR+' && popSet.notes === 'OFF' && popSet.saved === '{"toys":"ur","notices":false}', `settings keep the popup choice (${popSet.on}: ${popSet.says}; notices ${popSet.notes})`);
   await shot('9-settings');
+  await closeModal();
+  await page.waitForTimeout(2600); // the cards and notices from before the choice leave
+  const quiet = await page.evaluate(() => {
+    const g = window.__pw.game; const ui = window.__pw.ui; const n = (sel) => document.querySelectorAll(sel).length;
+    const before = { cards: n('#reveals .reveal'), toasts: n('#toasts .toast') };
+    g.pull(g.s.focus, { force: 12, manual: true }); g.pull(g.s.focus, { force: 9, manual: true }); // an SSR and an SR of your own: cards, normally
+    ui.toast('test chatter', { chatter: true }); window.__pw.advance(0.2);
+    const out = { cards: n('#reveals .reveal') - before.cards, toasts: n('#toasts .toast') - before.toasts };
+    ui.toast('test news'); out.news = n('#toasts .toast') - before.toasts;
+    g.pull(g.s.focus, { force: 14, manual: true }); window.__pw.advance(0.2);
+    return out;
+  });
+  check(quiet.cards === 0 && quiet.toasts === 0 && quiet.news === 1, `with POPUPS on UR+ and NOTICES off, an SSR gets no card and FEVER-type notices stay away (${JSON.stringify(quiet)})`);
+  check(await page.waitForSelector('#banners .banner', { state: 'visible', timeout: 4000 }).then(() => true, () => false), 'and an ULTRA RARE still gets its banner');
+  await page.click('#btnSettings'); await page.click('[data-act="pop-all"]'); await page.click('[data-act="notes"]');
+  check(await page.evaluate(() => localStorage.getItem('gachapon-alley.popups') === '{"toys":"all","notices":true}'), 'the popup choice goes back to ALL');
   await closeModal();
   check(await page.isVisible('#btnBoard'), 'the ranking button shows when the board is on');
   await page.click('#btnBoard');

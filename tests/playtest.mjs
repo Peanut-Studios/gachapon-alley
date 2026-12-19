@@ -60,6 +60,15 @@ function checkRules() {
   const pb = new Game(3).odds(0);
   check([0, 5, 9, 12].every((k) => Math.abs(counts[k] / 200000 - pb[k]) < pb[k] * 0.1), 'real pulls follow the odds');
 
+  // the chances the page shows are the ones a capsule really rolls, and a Lucky Charm moves them as shown
+  const ch = new Game(4); const c0 = ch.chances(0);
+  check(Math.abs(c0.reduce((a, b) => a + b, 0) - 1) < 1e-12 && Math.abs(1 / c0[14] - 990) < 1 && Math.abs(1 / c0[SECRET_SLOT] - 247501) < 2, `chances add up to 1: UR 1 in ${Math.round(1 / c0[14])}, SECRET 1 in ${Math.round(1 / c0[SECRET_SLOT])}`);
+  check([0, 5, 9, 12].every((k) => Math.abs(counts[k] / 200000 - c0[k]) < c0[k] * 0.1), 'real pulls follow the chances shown');
+  ch.s.machines[0].luck = ECON.luck.max; const cM = ch.chances(0); const urSeen = { n: 0 };
+  for (let k = 0; k < 400000; k++) if (ch.pull(0) === SERIES[0].toys[14]) urSeen.n += 1;
+  check(Math.abs(1 / cM[14] - 464) < 1 && Math.abs(urSeen.n / 400000 - cM[14]) < cM[14] * 0.12, `a full Lucky Charm really gives the UR odds it shows (1 in ${Math.round(1 / cM[14])} shown, 1 in ${Math.round(400000 / urSeen.n)} pulled)`);
+  check(cM[SECRET_SLOT] > c0[SECRET_SLOT] && cM[12] > c0[12] * 2 && cM[0] < c0[0] && ch.pityAt(0) === 300000, 'the charm raises every rarer toy, lowers the common ones and shortens the secret meter');
+
   // secret meter
   const s = new Game(4);
   s.s.machines[0].since = s.pityAt(0) - 1;
