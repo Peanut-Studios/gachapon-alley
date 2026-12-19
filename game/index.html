@@ -2,45 +2,77 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Slime Smack</title>
-<link rel="icon" href="assets/sprites/slime.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1033">
+<title>Gachapon Alley</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='10' fill='%23fff6e0' stroke='%231b1033' stroke-width='2'/%3E%3Cpath d='M2 12a10 10 0 0120 0z' fill='%23ff3d8b' stroke='%231b1033' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="preload" href="assets/fonts/DelaGothicOne.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/DotGothic16.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<!-- SAMPLE GAME "Slime Smack". Keep the frame (top bar, stage, side panel, modal, tip, toasts); replace the rest. -->
 <div id="app">
   <header class="topbar">
-    <div class="brand"><img src="assets/sprites/slime.png" alt="" class="px brand-ico"><span>SLIME<br>SMACK</span></div>
+    <div class="logo" aria-label="Gachapon Alley">
+      <span class="logo-cap" id="logoCap"></span>
+      <span class="logo-en">GACHAPON <em>ALLEY</em></span>
+      <span class="logo-jp">ガチャポン横丁</span>
+    </div>
     <div class="chips">
-      <div class="chip gold" data-tip="Slimes smacked."><img src="assets/sprites/coin.png" class="px" alt=""><b id="score">0</b></div>
-      <div class="chip hearts" data-tip="A wrong lane or an escape costs a heart."><span id="hearts"></span></div>
-      <div class="chip"><span class="lbl">BEST</span><b id="best">0</b></div>
+      <div class="chip chip-yen" id="chipYen" data-tip="<b>Yen</b><br>Every capsule pays yen.<br>Spend it on lucky cats, upgrades and new machines."><span class="chip-ico" id="yenIco"></span><b id="yen">¥0</b></div>
+      <div class="chip" id="chipRate"><span class="lbl">PER SEC</span><b id="rate" class="c-lime">¥0</b></div>
+      <div class="chip" id="chipToys"><span class="lbl">TOYS</span><b id="toys" class="c-yellow">0 / 128</b></div>
+      <div class="chip" id="chipScore"><span class="lbl">SCORE</span><b id="score" class="c-pink">0</b></div>
+    </div>
+    <div class="tools">
+      <button class="tool" id="btnBoard" data-act="board" aria-label="Ranking" data-tip="<b>Ranking</b> ランキング<br>The best collectors, by score." hidden></button>
+      <button class="tool" id="btnSound" data-act="sound" aria-label="Sound" data-tip="Sound on / off"></button>
+      <button class="tool" id="btnSettings" data-act="settings" aria-label="Settings" data-tip="<b>Settings</b> せってい<br>Sound, save code, reset."></button>
     </div>
   </header>
+
   <main class="layout">
-    <section class="col-left">
-      <div class="panel stage-panel">
-        <div class="stage-wrap" id="stageWrap">
-          <canvas id="scene" width="320" height="180"></canvas>
-          <div class="banner" id="banner"></div>
-          <div class="floaters" id="floaters"></div>
+    <section class="col-stage">
+      <div class="stage" id="stage">
+        <canvas id="scene"></canvas>
+        <div class="fever" id="fever" data-tip="<b>FEVER</b> フィーバー<br>Your own cranks fill the gauge.<br>Full gauge: every capsule pays more for a while.">
+          <div class="fever-name"><b>FEVER</b><span>フィーバー</span></div>
+          <div class="fever-bar"><i id="feverFill"></i><em id="feverTxt"></em></div>
+          <div class="fever-x" id="feverX"><b>x3</b></div>
+        </div>
+        <div class="banners" id="banners"></div>
+        <div class="reveals" id="reveals"></div>
+        <div class="toasts" id="toasts"></div>
+        <button class="golden" id="golden" hidden aria-label="Golden capsule">
+          <span class="golden-in"><svg class="golden-ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45"/><circle id="goldenArc" cx="50" cy="50" r="45" pathLength="100"/></svg><span class="golden-cap" id="goldenCap"></span></span>
+          <em>ラッキー</em>
+        </button>
+        <div class="crankbar">
+          <div class="readout" id="readCrank" data-tip="Capsules that drop every time <b>you</b> turn the crank.<br>Power Grip in the shop adds more."><b id="perCrank">x1</b><span>per crank</span></div>
+          <button class="crank" id="crank" aria-label="Crank"><span class="crank-ico" id="crankIco"></span><span class="crank-txt"><b>CRANK!</b><i>まわす</i></span><kbd>SPACE</kbd></button>
+          <div class="readout" id="readCat" data-tip="Capsules a second this machine's <b>Lucky Cat</b> drops by itself."><b id="catRate">0/s</b><span>lucky cat</span></div>
         </div>
       </div>
-      <div class="panel"><div class="lanes" id="lanes"></div></div>
+      <nav class="strip" id="strip" aria-label="Machines"></nav>
     </section>
-    <section class="col-right">
-      <div class="panel side">
-        <div class="panel-h"><span>HOW TO PLAY</span></div>
-        <p>A slime pops out of a hole. <em>Smack its lane</em> before it escapes.</p>
-        <p>Keys <em>1-5</em> or click. Wrong lane or an escape costs a heart. It gets faster.</p>
+
+    <aside class="side" id="side">
+      <div class="tabs" role="tablist">
+        <button class="tab on" data-tab="machine" role="tab"><b>MACHINE</b><span>マシン</span></button>
+        <button class="tab" data-tab="shop" role="tab"><b>SHOP</b><span>ショップ</span><i class="tab-dot" id="shopDot"></i></button>
+        <button class="tab" data-tab="zukan" role="tab"><b>ZUKAN</b><span>ずかん</span></button>
       </div>
-    </section>
+      <div class="side-body" id="sideBody">
+        <div class="pane on" id="pane-machine"></div>
+        <div class="pane" id="pane-shop"></div>
+        <div class="pane" id="pane-zukan"></div>
+      </div>
+    </aside>
   </main>
+
+  <div class="modal" id="modal"><div class="modal-card" id="modalCard" role="dialog" aria-modal="true"></div></div>
+  <div class="tip" id="tip"></div>
 </div>
-<div class="modal" id="modal"><div class="modal-card" id="modalCard"></div></div>
-<div class="tip" id="tip"></div>
-<div class="toasts" id="toasts"></div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
