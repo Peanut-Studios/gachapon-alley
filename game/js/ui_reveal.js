@@ -1,6 +1,6 @@
 // Things that pop up over the stage without ever blocking play: toasts, "GET!" reveal cards and the big
 // ULTRA RARE / SECRET banners. At full speed there are hundreds of capsules a second, so everything here is capped.
-import { TOY, RARITY, RARITY_ORDER } from './data.js';
+import { TOY, RARITY, RARITY_ORDER, SERIES } from './data.js';
 import { toySVG } from './toyart.js';
 import { $, esc, yen, icon, rarTag } from './ui_dom.js';
 
@@ -10,6 +10,7 @@ const MAX_CARDS = 3; const MAX_QUEUE = 6; const MAX_TOASTS = 4;
 const STALE_MS = 6000; // a toast that waited this long for a free slot is dropped
 const REPEAT_MS = 2500; // a card for a repeat SSR / UR pulled by a lucky cat: one every so often
 const UR_REPEAT_MS = 20000; // a banner for a repeat UR pulled by a lucky cat: one every so often
+const UR_ASIDE_MS = 4000; // the small notice for a repeat UR from a machine to the side: one every so often
 
 export function createFx() {
   const toastBox = $('#toasts'); const cardBox = $('#reveals'); const bannerBox = $('#banners');
@@ -27,7 +28,7 @@ export function createFx() {
     showing += 1;
     const el = document.createElement('div');
     el.className = `toast ${opts.kind || ''}`;
-    el.innerHTML = `${opts.icon ? icon(opts.icon) : ''}<span>${html}</span>`;
+    el.innerHTML = `${opts.pic ? `<span class="toast-pic">${opts.pic}</span>` : opts.icon ? icon(opts.icon) : ''}<span>${html}</span>`;
     toastBox.appendChild(el);
     setTimeout(() => leave(el, () => {
       showing -= 1;
@@ -67,10 +68,20 @@ export function createFx() {
   // A capsule opened. Decides whether it deserves a card, a banner, or nothing.
   // New toys, new HOLO toys, the player's own lucky pulls and every SECRET always show. Repeats that the lucky cats
   // pull are rationed, or a late game (hundreds of capsules a second) would bury the stage in cards and banners.
-  let lastBanner = -1e9; let lastRepeat = -1e9;
-  function pull(e) {
+  // An ULTRA RARE from a machine the player is not looking at gets a small notice instead of the banner: the big
+  // show belongs to the machine on stage, but no ULTRA RARE goes by unseen.
+  let lastBanner = -1e9; let lastRepeat = -1e9; let lastAside = -1e9;
+  function pull(e, focused = true) {
     const now = performance.now();
     const fresh = e.isNew || e.newHolo; const mine = e.manual || e.tag === 'ten';
+    if (e.rarity === 'UR' && !focused && !mine) {
+      if (!fresh && now - lastAside < UR_ASIDE_MS) return;
+      lastAside = now;
+      const toy = TOY[e.toy];
+      toast(`<b>ULTRA RARE!</b> ${esc(toy.name)}${e.isNew ? ' <em class="tag-new">NEW!</em>' : ''}${e.holo ? ' <em class="tag-holo">HOLO</em>' : ''}<br><i>${esc(SERIES[e.machine].name)}</i> <u>+${yen(e.yen)}</u>`,
+        { kind: 'ur', pic: toySVG(e.toy, { holo: e.holo }), ms: 3600, must: true }); // never lost in a busy stack
+      return;
+    }
     const big = e.rarity === 'SECRET' || (e.rarity === 'UR' && (fresh || mine || now - lastBanner > UR_REPEAT_MS));
     if (big) {
       lastBanner = now;

@@ -205,6 +205,26 @@ try {
   check((await seen('#banners .banner')) && (await seen('#reveals .reveal')), 'an ULTRA RARE gets a banner and a rare toy a GET! card');
   await page.waitForTimeout(350); // the cards slide in
   await shot('6-fever');
+  // An ULTRA RARE from a machine to the side: a small notice, no second banner, and no capsule opens over there.
+  // Looking at another machine drops the plain capsules still rolling at the one you left.
+  const aside = await page.evaluate(async () => {
+    const g = window.__pw.game; const sc = window.__pw.scene; const other = g.s.focus === 0 ? 1 : 0;
+    const banners = document.querySelectorAll('#banners .banner').length; const pops = sc.fx.pops.length;
+    g.pull(other, { force: 14 }); window.__pw.advance(0.1);
+    const out = { notice: !!document.querySelector('#toasts .toast.ur'), banners: document.querySelectorAll('#banners .banner').length - banners, pops: sc.fx.pops.length - pops };
+    for (let k = 0; k < 6; k++) g.pull(g.s.focus, { force: 0, manual: true });
+    window.__pw.advance(0.05);
+    out.rolling = sc.fx.pops.filter((p) => !p.big).length;
+    const back = g.s.focus; window.__pw.actions.focus(other);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    out.left = sc.fx.pops.filter((p) => !p.big).length;
+    window.__pw.actions.focus(back);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    return out;
+  });
+  check(aside.notice && aside.banners === 0 && aside.pops <= 0, `an ULTRA RARE from a machine to the side gets a small notice, not a banner (${JSON.stringify(aside)})`);
+  check(aside.rolling > 0 && aside.left === 0, `looking at another machine drops the capsules rolling at the old one (${aside.rolling} then ${aside.left})`);
+  await shot('6b-ultra-rare-aside');
   const before = await page.evaluate(() => window.__pw.game.s.stats.goldens);
   await page.click('#golden');
   check(await page.evaluate((b) => window.__pw.game.s.stats.goldens === b + 1 && document.querySelector('#golden').hidden, before), 'a click claims the golden capsule');

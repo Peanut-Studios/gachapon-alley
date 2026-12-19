@@ -184,7 +184,7 @@ export function createUI({ game: first, scene, audio, actions, firstTime = false
     for (const e of events) {
       switch (e.type) {
         case 'pull':
-          fx.pull(e);
+          fx.pull(e, e.machine === game.s.focus);
           if (e.starUp && (e.starUp >= 4 || now - starAt > 1500)) { starAt = now; fx.toast(`${esc(TOY[e.toy].name)} ${starRow(e.starUp)}`, { low: true, icon: 'star' }); }
           break;
         case 'crank':
@@ -195,7 +195,7 @@ export function createUI({ game: first, scene, audio, actions, firstTime = false
           break;
         case 'unlock': fx.toast(`<b>NEW MACHINE!</b> ${esc(SERIES[e.machine].name)} ${SERIES[e.machine].jp}`, { kind: 'pink', icon: 'capsule', ms: 4000 }); break;
         case 'set': fx.toast(`<b>SET COMPLETE!</b> ${esc(SERIES[e.machine].name)}: all yen x${ECON.setBonus}`, { kind: 'gold', icon: 'crown', ms: 4500 }); break;
-        case 'fever': fx.toast(`<b>FEVER!</b> フィーバー x${fmt(e.mult)} yen for ${Math.round(e.time)}s`, { kind: 'pink', icon: 'bulb', low: true }); break;
+        case 'fever': fx.toast(`<b>FEVER!</b> フィーバー Every machine pays x${fmt(e.mult)} for ${Math.round(e.time)}s`, { kind: 'pink', icon: 'bulb', low: true }); break;
         case 'golden': fx.toast('<b>ラッキー!</b> A golden capsule: catch it!', { kind: 'gold', icon: 'goldcap', low: true }); break;
         case 'goldenClaim':
           if (e.kind === 'yen') fx.toast(`<b>大当たり!</b> +${yen(e.yen)}`, { kind: 'gold', icon: 'yen', ms: 3200 });

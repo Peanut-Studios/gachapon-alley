@@ -146,6 +146,9 @@ svg.toy { display: block; width: 100%; height: 100%; }
 .toast.bad { border-color: var(--red); }
 .toast.gold { color: var(--ink); background: var(--yellow); border-color: var(--ink); } .toast.gold b { color: var(--pink-d); }
 .toast.pink { color: #fff; background: var(--pink); border-color: var(--ink); }
+.toast.ur { color: var(--ink); background: linear-gradient(100deg, #fff6c9, var(--yellow) 55%, #ffb84a); border-color: var(--ink); padding-left: .3125rem; line-height: 1.2; } .toast.ur b { color: var(--pink-d); }
+.toast.ur i { font-style: normal; color: rgba(27, 16, 51, .7); } .toast.ur u { text-decoration: none; font-family: var(--head); font-size: .875em; color: var(--green-d); }
+.toast-pic { flex: none; width: 2.5rem; height: 2.5rem; filter: drop-shadow(.0625rem .125rem 0 rgba(27, 16, 51, .45)); }
 .toast .stars { color: rgba(255, 246, 224, .3); } .toast .stars b { color: var(--yellow); }
 
 /* ---------- small shared pieces ---------- */
