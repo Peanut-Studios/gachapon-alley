@@ -182,6 +182,9 @@ try {
   await tab('shop'); await shot('3-shop');
   await tab('zukan');
   check((await page.locator('#pane-zukan .tile.own').count()) === played.owned || (await page.locator('#pane-zukan .tile.own').count()) >= played.owned, 'the ZUKAN tab shows every owned toy');
+  // advance(0) redraws the page from the game as it is now, so the number read is the number shown
+  const totals = await page.evaluate(() => { window.__pw.advance(0); const g = window.__pw.game; const f = window.__t.data.fmt(g.s.pulls); const sum = g.s.machines.reduce((a, m) => a + m.pulls, 0); return { ok: document.querySelector('#zTotal').textContent.includes(f), sum, all: g.s.pulls, f }; });
+  check(totals.ok && totals.all >= totals.sum && totals.all > 0, `the ZUKAN shows the capsules opened on all machines together (${totals.f})`);
   await shot('4-zukan');
   await tab('machine');
   await page.click('#mGrid .tile.own');
@@ -214,10 +217,11 @@ try {
     const out = { notice: !!document.querySelector('#toasts .toast.ur'), banners: document.querySelectorAll('#banners .banner').length - banners, pops: sc.fx.pops.length - pops };
     for (let k = 0; k < 6; k++) g.pull(g.s.focus, { force: 0, manual: true });
     window.__pw.advance(0.05);
-    out.rolling = sc.fx.pops.filter((p) => !p.big).length;
-    const back = g.s.focus; window.__pw.actions.focus(other);
+    const back = g.s.focus; const here = (p) => !p.big && p.mx === sc.machineX(back); // the new machine's own capsules do not count
+    out.rolling = sc.fx.pops.filter(here).length;
+    window.__pw.actions.focus(other);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    out.left = sc.fx.pops.filter((p) => !p.big).length;
+    out.left = sc.fx.pops.filter(here).length;
     window.__pw.actions.focus(back);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     return out;

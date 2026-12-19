@@ -122,7 +122,7 @@ export function createPanels(ctx) {
       txt(r.small, maxed ? '' : `BUY +${q.n}`); txt(r.price, maxed ? 'MAX' : yen(q.cost));
       cls(r.btn, 'maxed', maxed); cls(r.btn, 'no', !maxed && !can); cls(r.btn, 'can', can);
     }
-    html(m.foot, `<b>${fmt(mc.pulls)}</b> capsules opened here · about <b>${yen(game.pullEV(i))}</b> each`);
+    html(m.foot, `<b>${fmt(mc.pulls)}</b> capsules opened here · <b>${fmt(game.s.pulls)}</b> in all · about <b>${yen(game.pullEV(i))}</b> each`);
     // the next machine
     const next = game.nextMachine();
     if (attr(m.next, 'hidden', next < 0 ? true : null) || next >= 0) {
@@ -161,10 +161,10 @@ export function createPanels(ctx) {
     + `<div class="zk-right"><div class="meter" id="zReg"><div class="meter-top"><b>REGULAR</b><span id="zRegTxt"></span></div><div class="bar"><i></i></div></div>`
     + `<div class="zk-stats"><div data-tip="SECRET toys found. Each one: <b>x${ECON.secretBonus} yen</b>."><b id="zSecret"></b><span>SECRET</span></div><div data-tip="Toys you own a HOLO copy of. Each one: <b>+${ECON.holoBonus * 100}% yen</b>."><b id="zHolo"></b><span>HOLO</span></div>`
     + `<div data-tip="Finished series. Each one: <b>x${ECON.setBonus} yen</b>."><b id="zSets"></b><span>SETS</span></div><div data-tip="<b>Collector score</b><br>Rarity points x stars for every toy, more for HOLO. This is your ranking score."><b id="zScore"></b><span>SCORE</span></div></div></div>`
-    + `<div class="zk-mult" id="zMult"></div></div>`
+    + `<div class="zk-mult" id="zMult"></div><div class="zk-mult zk-total" id="zTotal" data-tip="Every capsule opened so far, on all eight machines together: your own cranks and the lucky cats'."></div></div>`
     + SERIES.map((s, i) => `<div class="zk-s" data-s="${i}"><div class="zk-h"><b></b><i></i><em hidden>SET</em><span></span></div><div class="zk-row">${s.toys.map(() => '<button class="tile mini"></button>').join('')}</div></div>`).join('');
   const z = {
-    owned: $('#zOwned'), regTxt: $('#zRegTxt'), regBar: $('#zReg .bar i'), secret: $('#zSecret'), holo: $('#zHolo'), sets: $('#zSets'), score: $('#zScore'), mult: $('#zMult'),
+    owned: $('#zOwned'), regTxt: $('#zRegTxt'), regBar: $('#zReg .bar i'), secret: $('#zSecret'), holo: $('#zHolo'), sets: $('#zSets'), score: $('#zScore'), mult: $('#zMult'), total: $('#zTotal'),
     series: $$('.zk-s', paneZ).map((el) => ({ el, name: $('.zk-h b', el), jp: $('.zk-h i', el), set: $('.zk-h em', el), count: $('.zk-h span', el), tiles: $$('.tile', el) })),
   };
 
@@ -175,6 +175,7 @@ export function createPanels(ctx) {
     txt(z.secret, `${game.secrets}/${SERIES.length}`); txt(z.holo, game.holos); txt(z.sets, `${game.sets}/${SERIES.length}`); txt(z.score, fmt(game.score()));
     const pc = (x) => `+${Math.round(x * 100)}%`;
     html(z.mult, `Collection bonus <b>x${num(game.collectionMult())}</b> yen = <u>toys ${pc(ECON.toyBonus * game.owned)}</u> · <u>HOLO ${pc(ECON.holoBonus * game.holos)}</u> · <u>sets x${num(ECON.setBonus ** game.sets)}</u> · <u>secrets x${num(ECON.secretBonus ** game.secrets)}</u>`);
+    html(z.total, `Capsules opened on all machines <b>${fmt(game.s.pulls)}</b> · <u>${fmt(game.s.stats.cranks)} cranks by hand</u>`);
     SERIES.forEach((s, i) => {
       const r = z.series[i]; const open = game.s.machines[i].unlocked;
       cls(r.el, 'locked', !open);
