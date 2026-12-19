@@ -199,7 +199,7 @@ export const ECON = {
   // Per-machine upgrade tracks. cost(level) = base * machineUnit * growth^level.
   helper: { base: 10, growth: 1.25, max: 30, rate: 0.5 }, // pulls per second per level
   value: { base: 40, growth: 1.5, step: 0.25, milestone: 10 }, // x(1 + step*level) and x2 every milestone levels
-  luck: { base: 200, growth: 2.2, max: 10, R: 0.1, SR: 0.2, SSR: 0.3, UR: 0.4, SECRET: 0.1, pity: 500000, pityStep: 25000 }, // +weight per level; the secret meter guarantees a SECRET
+  luck: { base: 200, growth: 2.2, max: 10, R: 0.1, SR: 0.15, SSR: 0.2, UR: 0.2, SECRET: 0.05, pity: 500000, pityStep: 20000 }, // +weight per level; the secret meter guarantees a SECRET
 
   // Collection.
   starAt: [1, 5, 25, 100, 500], // copies needed for 1 to 5 stars
@@ -222,8 +222,8 @@ export const SHOP = [
   { id: 'grip', name: 'Power Grip', jp: 'グリップ', icon: 'grip', base: 100, growth: 25, max: 9, desc: '+1 capsule on every crank you turn yourself.', per: 1 },
   { id: 'twin', name: 'Twin Capsules', jp: 'ツイン', icon: 'twin', base: 5000, growth: 9, max: 10, desc: 'Lucky cats get +10% chance to drop two capsules at once.', per: 0.1 },
   { id: 'holo', name: 'Holo Foil', jp: 'ホロ', icon: 'holo', base: 2500, growth: 15, max: 8, desc: '+0.5% chance that a toy comes out HOLO (worth x10).', per: 0.005 },
-  { id: 'feverTime', name: 'Long Fever', jp: 'ロング', icon: 'clock', base: 10000, growth: 200, max: 4, desc: 'FEVER lasts 3 seconds longer.', per: 3 },
-  { id: 'feverMult', name: 'Fever Lights', jp: 'ライト', icon: 'bulb', base: 100000, growth: 2000, max: 3, desc: 'FEVER pays one more multiple of yen.', per: 1 },
+  { id: 'feverTime', name: 'Long Fever', jp: 'ロング', icon: 'clock', base: 10000, growth: 200, max: 4, desc: 'FEVER lasts 3 seconds longer, on every machine.', per: 3 },
+  { id: 'feverMult', name: 'Fever Lights', jp: 'ライト', icon: 'bulb', base: 100000, growth: 2000, max: 3, desc: 'FEVER pays one more multiple of yen, on every machine.', per: 1 },
   { id: 'bell', name: 'Lucky Bell', jp: 'すず', icon: 'bell', base: 15000, growth: 40, max: 5, desc: 'Golden capsules turn up 15% more often.', per: 0.15 },
   { id: 'night', name: 'Night Shift', jp: '夜勤', icon: 'moon', base: 12000, growth: 60, max: 4, desc: 'The lucky cats keep cranking longer while you are away.', hours: [2, 4, 8, 12, 24] },
 ];
