@@ -216,10 +216,11 @@ try {
     const out = { notice: !!document.querySelector('#toasts .toast.ur'), banners: document.querySelectorAll('#banners .banner').length - banners, pops: sc.fx.pops.length - pops };
     for (let k = 0; k < 6; k++) g.pull(g.s.focus, { force: 0, manual: true });
     window.__pw.advance(0.05);
-    out.rolling = sc.fx.pops.filter((p) => !p.big).length;
-    const back = g.s.focus; window.__pw.actions.focus(other);
+    const back = g.s.focus; const here = (p) => !p.big && p.mx === sc.machineX(back); // the new machine's own capsules do not count
+    out.rolling = sc.fx.pops.filter(here).length;
+    window.__pw.actions.focus(other);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    out.left = sc.fx.pops.filter((p) => !p.big).length;
+    out.left = sc.fx.pops.filter(here).length;
     window.__pw.actions.focus(back);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     return out;
