@@ -5,14 +5,20 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+echo "== template leftovers (the sample game must not ship as this game)"
+node tools/check_sample.mjs
+
 echo "== syntax"
-for f in game/js/*.js game/js/toys/*.js tests/*.mjs tools/*.mjs; do node --check "$f"; done
+for f in game/js/*.js game/js/toys/*.js server/*.js tests/*.mjs tools/*.mjs; do node --check "$f"; done
 
 echo "== fonts (every character used is in the subset fonts)"
 python3 tools/fonts.py --check
 
 echo "== playtest (rules + bot runs)"
 node tests/playtest.mjs
+
+echo "== ranking server (rules against an in-memory database)"
+node tests/leaderboard.mjs
 
 echo "== web build"
 rm -rf build/web
