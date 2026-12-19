@@ -14,9 +14,9 @@ The contract between the modules of Gachapon Alley. Change it together with the 
 | `toykit.js` | SVG drawing kit for toys (outline, cel shading, faces) | no (strings) |
 | `toys/<series>.js` | The 16 toy drawings of one series: `export default { toy_id: () => svgFragment }` | no (strings) |
 | `toyart.js` | `toySVG(id, { holo, silhouette, cls })` string, `toyImage(id, opts)` `<img>` for canvas, `preloadToys()` | image part only |
-| `scene.js` | The alley canvas: machines, capsules, the lucky cats, effects | canvas |
-| `audio.js` | All sound: synthesized effects and music (WebAudio, no files) | WebAudio |
-| `ui.js` | Everything HTML: top bar, machine strip, panels, tabs, modals, toasts, reveal cards | yes |
+| `scene.js` | The alley canvas: machines, capsules, the lucky cats, effects. Its parts: `scene_backdrop.js` (sky, buildings, signs), `scene_wall.js`, `scene_machine.js`, `scene_capsules.js`, `scene_fx.js`, `scene_util.js` | canvas |
+| `audio.js` | All sound: synthesized effects and music (WebAudio, no files). Its parts: `audio_engine.js` (context, mix bus, settings), `audio_sfx.js` (effects), `audio_music.js` (the city pop loop) | WebAudio |
+| `ui.js` | Everything HTML: top bar, machine strip, panels, tabs, modals, toasts, reveal cards. Its parts: `ui_dom.js` (helpers, icons), `ui_panels.js` (MACHINE, SHOP, ZUKAN), `ui_modals.js`, `ui_reveal.js` (GET! cards, banners) | yes |
 | `leaderboard.js` | Talks to the score server (off while `LEADERBOARD_URL` is empty) | fetch |
 | `main.js` | Boot, the loop, saving, input, wiring, `window.__pw` | yes |
 
