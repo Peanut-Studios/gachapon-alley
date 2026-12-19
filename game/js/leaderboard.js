@@ -7,6 +7,9 @@ const params = typeof location !== 'undefined' ? new URLSearchParams(location.se
 const MOCK = params.get('board') === 'mock';
 
 // A random id for this browser: one row per player on the board.
+// One random id per browser. Where storage is blocked the id lasts for this visit only.
+let memoryId = '';
+const randomId = () => Array.from({ length: 12 }, () => Math.floor(Math.random() * 256).toString(16).padStart(2, '0')).join('');
 function playerId() {
   try {
     let id = localStorage.getItem(ID_KEY);
@@ -15,7 +18,7 @@ function playerId() {
       localStorage.setItem(ID_KEY, id);
     }
     return id;
-  } catch { return 'anon'; }
+  } catch { memoryId = memoryId || randomId(); return memoryId; }
 }
 
 // What gets sent: the collector score and a few numbers shown next to it.
