@@ -1,7 +1,7 @@
 // The modal frame and everything shown in it: title card, toy card, welcome back, the two endings, the offer to
 // open a machine, settings (sound, save code, reset) and the ranking. One modal at a time: a modal asked for by a
 // game event waits in a queue; one opened by the player replaces what is showing.
-import { SERIES, TOY, RARITY, ECON, REGULAR_TOYS, TOTAL_TOYS, SECRET_SLOT, fmt, fmtTime } from './data.js';
+import { SERIES, TOY, RARITY, RARITY_ORDER, ECON, REGULAR_TOYS, TOTAL_TOYS, SECRET_SLOT, fmt, fmtTime } from './data.js';
 import { leaderboard } from './leaderboard.js';
 import { toySVG } from './toyart.js';
 import { $, esc, txt, html, icon, yen, oneIn, rarTag, starRow, toyKey } from './ui_dom.js';
@@ -24,6 +24,7 @@ export function createModals(ctx) {
     root.classList.add('on');
     if (!spec.quiet) ctx.audio.ui('open');
     if (spec.ready) spec.ready();
+    card.scrollTop = 0; // ready() may have filled the card
   }
   // queued: wait for the open modal to close (game events). Otherwise replace it (the player asked).
   function open(spec, queued = false) {
@@ -184,6 +185,50 @@ export function createModals(ctx) {
     } });
   }
 
+  // ---------- stats ----------
+  // Counters are refilled on every tick; the three record cards are rebuilt only when a record changes.
+  function stats() {
+    const rate = (x) => (x >= 100 ? fmt(x) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
+    const pic = (id, holo) => `<button class="tile own${holo ? ' holo' : ''}" data-card="${id}" style="--rc:${RARITY[TOY[id].rarity].color}">${toySVG(id, { holo })}</button>`;
+    const rec = (title, jp, body, empty) => `<div class="st-rec${body ? '' : ' none'}"><div class="st-rec-h"><b>${title}</b><span>${jp}</span></div>${body || `<p>${empty}</p>`}</div>`;
+    const who = (id) => `<h3>${esc(TOY[id].name)}</h3>${rarTag(TOY[id].rarity)}`;
+    const recKey = (g, rp) => { const R = g.s.records; return [R.lucky?.toy, R.lucky?.wait, R.big?.toy, R.big?.yen, rp.favorite?.toy, fmt(rp.favorite?.n || 0)].join(); };
+    const records = (g, rp) => {
+      const R = g.s.records; const L = R.lucky; const B = R.big; const F = rp.favorite;
+      return rec('LUCKIEST PULL', 'ラッキー', L && `${pic(L.toy)}<div class="st-who">${who(L.toy)}<p><b>1 in ${fmt(L.odds)}</b>, and it came after ${L.wait < L.odds ? 'only ' : ''}<b>${fmt(L.wait)}</b> capsule${L.wait === 1 ? '' : 's'}.</p></div>`
+          + `<div class="st-x${L.x >= 2 ? ' hot' : ''}"><b>x${L.x >= 10 ? fmt(L.x) : L.x.toFixed(L.x >= 1 ? 1 : 2)}</b><span>luck</span></div>`, 'Pull an <b>SSR</b>, <b>UR</b> or <b>SECRET</b> toy by chance. The luckiest one is kept here.')
+        + rec('BIGGEST CAPSULE', 'おおあたり', B && `${pic(B.toy, B.holo)}<div class="st-who">${who(B.toy)}${B.holo ? '<b class="tag-holo">HOLO</b>' : ''}<p>The best single capsule so far.</p></div><div class="st-x"><b>${yen(B.yen)}</b><span>paid</span></div>`, 'Open a capsule.')
+        + rec('MOST PULLED', 'いっぱい', F && `${pic(F.toy)}<div class="st-who">${who(F.toy)}<p>You know this one well.</p></div><div class="st-x"><b>${fmt(F.n)}</b><span>copies</span></div>`, 'Open a capsule.');
+    };
+    let key = '';
+    const fill = () => {
+      const g = G(); const s = g.s; const rp = g.report();
+      const f = (name) => $(`[data-f="${name}"]`, card);
+      txt(f('time'), fmtTime(s.playTime)); txt(f('caps'), fmt(s.pulls)); txt(f('cranks'), fmt(s.stats.cranks));
+      txt(f('hand'), fmt(s.stats.manual)); txt(f('cats'), fmt(Math.max(0, s.pulls - s.stats.manual)));
+      txt(f('yen'), yen(s.totalYen)); txt(f('away'), yen(s.stats.offlineYen)); txt(f('fevers'), fmt(s.stats.fevers)); txt(f('goldens'), fmt(s.stats.goldens));
+      txt(f('holos'), fmt(s.stats.holos)); txt(f('sets'), `${g.c.sets} · ${g.c.fullSets} · ${g.c.rainbowSets}`); txt(f('score'), fmt(g.score()));
+      const k = recKey(g, rp);
+      if (k !== key) { key = k; f('records').innerHTML = records(g, rp); }
+      const total = s.machines.reduce((a, m) => a + m.yen, 0);
+      html(f('machines'), `<div class="st-row h"><span>MACHINE</span><span>CAPSULES</span><span>YEN PAID</span><span>SHARE</span><span>PER SEC</span></div>`
+        + SERIES.map((se, i) => { const m = rp.machines[i]; const open = s.machines[i].unlocked;
+          return `<div class="st-row${i === rp.best ? ' best' : ''}${open ? '' : ' locked'}"><span class="nm">${i === rp.best ? icon('crown') : `<i>${i + 1}</i>`}${open ? esc(se.name) : '???'}</span>`
+            + `<span>${open ? fmt(m.pulls) : '-'}</span><span class="sc">${open ? yen(m.yen) : '-'}</span><span>${open && total > 0 && m.yen > 0 ? (m.yen / total < 0.01 ? '<1%' : `${Math.round(m.yen / total * 100)}%`) : '-'}</span><span>${open && m.perSec > 0 ? yen(m.perSec) : '-'}</span></div>`; }).join(''));
+      html(f('rarity'), RARITY_ORDER.map((r) => { const n = rp.byRarity[r];
+        return `<div style="--rc:${RARITY[r].color}">${rarTag(r)}<b>${fmt(n)}</b><span>${n > 0 && s.pulls > 0 ? `1 in ${rate(s.pulls / n)}` : 'none yet'}</span></div>`; }).join(''));
+    };
+    const tile = (name, label, tip = '') => `<div${tip ? ` data-tip="${tip}"` : ''}><b data-f="${name}"></b><span>${label}</span></div>`;
+    open({ cls: 'wide stats', html: () => `${X}${head('STATS', 'きろく', 'cyan')}`
+      + `<div class="statgrid st-grid">${tile('time', 'time played')}${tile('caps', 'capsules opened')}${tile('yen', 'yen earned')}${tile('score', 'score')}`
+      + `${tile('cranks', 'cranks by hand')}${tile('hand', 'capsules by hand', 'Capsules from your own cranks. Power Grip gives more than one a crank.')}${tile('cats', 'capsules by cats', 'Capsules the lucky cats cranked, away time and golden capsules too.')}${tile('away', 'yen while away')}`
+      + `${tile('fevers', 'FEVERs')}${tile('goldens', 'golden capsules')}${tile('holos', 'HOLO pulls')}${tile('sets', 'sets · full · rainbow', 'Finished <b>SET</b>s, <b>FULL SET</b>s and <b>RAINBOW SET</b>s.')}</div>`
+      + `<div class="st-recs" data-f="records"></div>`
+      + `<div class="st-h"><b>MACHINES</b><span>The crown is on the machine that has paid the most.</span></div><div class="st-table" data-f="machines"></div>`
+      + `<div class="st-h"><b>CAPSULES BY RARITY</b><span>How often each kind really came out.</span></div><div class="st-rar" data-f="rarity"></div>`,
+    ready: fill, tick: fill });
+  }
+
   // ---------- ranking ----------
   let posted = null;
   try { posted = JSON.parse(localStorage.getItem(POSTED_KEY) || 'null'); } catch { posted = null; }
@@ -244,7 +289,7 @@ export function createModals(ctx) {
   }
 
   return {
-    title, toyCard, welcome, ending, offer, settings, board, close,
+    title, toyCard, welcome, ending, offer, settings, stats, board, close,
     isOpen: () => !!cur,
     tick() { if (cur && cur.tick) cur.tick(); },
     // A click on something with data-act inside (or outside) the modal. Returns true when it was handled here.

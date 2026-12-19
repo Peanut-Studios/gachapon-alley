@@ -206,6 +206,9 @@ export const ECON = {
   starValue: [1, 1.25, 1.5, 2, 3],
   toyBonus: 0.01, // +1% yen for every different toy owned
   setBonus: 1.2, // x1.2 yen for every series with its 15 regular toys
+  // The bigger sets, each on top of the one before (z, 2026-12-19: "those need to be good"):
+  fullSetBonus: 2, // x2 for every series with all 16 toys: the 15 and its SECRET
+  rainbowSetBonus: 5, // x5 for every series with all 16 in HOLO, the SECRET too
   secretBonus: 1.5, // x1.5 yen for every SECRET toy owned
   holoBase: 0.01, holoValue: 10, holoBonus: 0.01,
 

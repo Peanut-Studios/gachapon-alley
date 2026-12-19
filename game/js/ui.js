@@ -3,6 +3,7 @@
 // render() runs every frame and must stay cheap: values are written through the caching helpers in ui_dom.js,
 // the slower parts (strip, panes, tooltips) run a few times a second, and lists are rebuilt only when they change.
 import { SERIES, TOY, ECON, REGULAR_TOYS, TOTAL_TOYS, fmt } from './data.js';
+import { SET_NAME } from './logic.js';
 import { leaderboard } from './leaderboard.js';
 import { toySVG } from './toyart.js';
 import { $, esc, txt, html, cls, sty, attr, keyed, bump, shake, icon, yen, starRow } from './ui_dom.js';
@@ -30,7 +31,7 @@ export function createUI({ game: first, scene, audio, actions, firstTime = false
     strip: $('#strip'), shopDot: $('#shopDot'), tip: $('#tip'), btnSound: $('#btnSound'), btnBoard: $('#btnBoard'),
   };
   $('#logoCap').innerHTML = icon('capsule'); $('#yenIco').innerHTML = icon('yen');
-  $('#btnSettings').innerHTML = icon('gear'); el.btnBoard.innerHTML = icon('crown');
+  $('#btnSettings').innerHTML = icon('gear'); $('#btnStats').innerHTML = icon('chart'); el.btnBoard.innerHTML = icon('crown');
   el.crankIco.innerHTML = icon('crank'); $('#goldenCap').innerHTML = icon('goldcap');
   el.btnBoard.hidden = !leaderboard.enabled;
   function drawSound() { const a = audio.get(); const on = a.sfx || a.music; keyed(el.btnSound, on ? 'on' : 'off', () => icon(on ? 'sound' : 'mute')); cls(el.btnSound, 'off', !on); }
@@ -65,7 +66,7 @@ export function createUI({ game: first, scene, audio, actions, firstTime = false
         const have = game.seriesOwned(i);
         txt(sl.b, `${have}/16`); txt(sl.i, game.s.machines[i].helper ? rate(game.autoRate(i)) : '');
         cls(b, 'can', false);
-        attr(b, 'data-tip', `<b>No.${i + 1} ${esc(s.name)}</b> ${s.jp}<br>${have} / 16 toys${game.seriesComplete(i) ? ' · <u>set complete</u>' : ''}<br>Lucky cat: ${rate(game.autoRate(i))} · key <b>${i + 1}</b>`);
+        attr(b, 'data-tip', `<b>No.${i + 1} ${esc(s.name)}</b> ${s.jp}<br>${have} / 16 toys${game.setsOf(i).set ? ` · <u>${(game.setsOf(i).rainbow ? 'RAINBOW SET' : game.setsOf(i).full ? 'FULL SET' : 'SET').toLowerCase()} complete</u>` : ''}<br>Lucky cat: ${rate(game.autoRate(i))} · key <b>${i + 1}</b>`);
       } else {
         const cost = game.machineCost(i); const can = isNext && game.s.yen >= cost;
         txt(sl.b, yen(cost)); txt(sl.i, '');
@@ -123,6 +124,7 @@ export function createUI({ game: first, scene, audio, actions, firstTime = false
       if (modals.act(d.act, t)) return;
       if (d.act === 'settings') modals.settings();
       else if (d.act === 'board') modals.board();
+      else if (d.act === 'stats') modals.stats();
       else if (d.act === 'sound') { const a = audio.get(); const on = !(a.sfx || a.music); audio.set({ sfx: on, music: on }); drawSound(); audio.ui('click'); }
       return;
     }
@@ -194,7 +196,8 @@ export function createUI({ game: first, scene, audio, actions, firstTime = false
           }
           break;
         case 'unlock': fx.toast(`<b>NEW MACHINE!</b> ${esc(SERIES[e.machine].name)} ${SERIES[e.machine].jp}`, { kind: 'pink', icon: 'capsule', ms: 4000 }); break;
-        case 'set': fx.toast(`<b>SET COMPLETE!</b> ${esc(SERIES[e.machine].name)}: all yen x${ECON.setBonus}`, { kind: 'gold', icon: 'crown', ms: 4500 }); break;
+        case 'lucky': if (e.x >= 3) fx.toast(`<b>LUCKY x${fmt(e.x)}!</b> ${esc(TOY[e.toy].name)} is 1 in ${fmt(e.odds)}, and it took ${fmt(e.wait)} capsule${e.wait === 1 ? '' : 's'}`, { kind: 'pink', icon: 'star', ms: 6000 }); break;
+        case 'set': fx.toast(`<b>${SET_NAME[e.kind]}${e.kind === 'set' ? ' COMPLETE' : ''}!</b> ${esc(SERIES[e.machine].name)}: all yen x${e.mult}${e.kind === 'set' ? '' : ' more'}`, { kind: 'gold', icon: 'crown', ms: e.kind === 'set' ? 4500 : 7000, must: e.kind !== 'set' }); break;
         case 'fever': fx.toast(`<b>FEVER!</b> フィーバー Every machine pays x${fmt(e.mult)} for ${Math.round(e.time)}s`, { kind: 'pink', icon: 'bulb', low: true }); break;
         case 'golden': fx.toast('<b>ラッキー!</b> A golden capsule: catch it!', { kind: 'gold', icon: 'goldcap', low: true }); break;
         case 'goldenClaim':

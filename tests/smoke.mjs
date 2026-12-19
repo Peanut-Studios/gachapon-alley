@@ -356,8 +356,32 @@ try {
   const lateFit = await page.evaluate(() => ({ sh: document.documentElement.scrollHeight, sw: document.documentElement.scrollWidth, gap: document.querySelector('.chips').getBoundingClientRect().left - document.querySelector('.logo').getBoundingClientRect().right }));
   check(lateFit.sh <= 720 && lateFit.sw <= 1280 && lateFit.gap >= 8, `big numbers still fit the top bar (gap ${Math.round(lateFit.gap)} px)`);
   await tab('zukan'); await shot('8b-late-zukan');
+  const badges = await page.evaluate(() => [...document.querySelectorAll('.zk-h em')].map((el) => (el.hidden ? '' : el.textContent)));
+  check(badges[0] === 'FULL SET' && badges[1] === 'SET' && badges[7] === '', `the ZUKAN names each machine's biggest set (${badges.map((x) => x || '-').join(' ')})`);
   await tab('shop'); await shot('8c-late-shop');
   await tab('machine');
+  await page.evaluate(() => { const g = window.__pw.game; g.s.focus = 0; window.__pw.advance(0.3); });
+  const setMeter = await page.evaluate(() => ({ name: document.querySelector('#mSetName').textContent, txt: document.querySelector('#mSetTxt').textContent, tip: document.querySelector('#mSet').dataset.tip }));
+  check(setMeter.name === 'FULL SET' && /HOLO \d+ \/ 16/.test(setMeter.txt) && setMeter.tip.includes('RAINBOW SET'), `the set meter shows the set you have and the next one (${setMeter.name}: ${setMeter.txt})`);
+  // STATS, on a save from before the page existed (no records in it)
+  await page.click('#btnStats');
+  const st0 = await page.evaluate(() => { const g = window.__pw.game; const q = (f) => document.querySelector(`#modalCard [data-f="${f}"]`); return {
+    caps: q('caps').textContent === window.__t.data.fmt(g.s.pulls), rows: document.querySelectorAll('#modalCard .st-row:not(.h)').length, rar: document.querySelectorAll('#modalCard .st-rar > div').length,
+    recs: document.querySelectorAll('#modalCard .st-rec').length, top: document.querySelector('#modalCard').scrollTop }; });
+  check(st0.caps && st0.rows === 8 && st0.rar === 6 && st0.recs === 3 && st0.top === 0, 'the STATS page opens with the counters, three record cards, eight machines and six rarities');
+  const st1 = await page.evaluate(() => {
+    const g = window.__pw.game; const toy = window.__t.data.SERIES[2].toys[15];
+    for (let k = 0; k < 40; k++) g.pull(6, { manual: k < 4 }); // not machine 8: its missing toy would start the ending
+    g.record(2, 15, toy, { yen: 1, holo: false, isNew: true, waited: 50, plain: true }); // what a SECRET after 50 capsules looks like
+    window.__pw.advance(0.4);
+    const card = document.querySelector('#modalCard'); const best = card.querySelector('.st-row.best .nm');
+    return { lucky: card.querySelector('.st-rec').textContent, hot: !!card.querySelector('.st-x.hot'), best: best ? best.textContent : '', big: card.querySelectorAll('.st-rec')[1].textContent, want: window.__t.data.SERIES[g.report().best].name };
+  });
+  check(/1 in \d+K, and it came after only 50 capsules/.test(st1.lucky) && st1.hot, `the luckiest pull is shown with its odds and how fast it came (${st1.lucky.replace(/\s+/g, ' ').slice(0, 90)})`);
+  check(st1.best === st1.want && /¥/.test(st1.big), `the machine that paid the most wears the crown (${st1.best}), and the biggest capsule is kept`);
+  await shot('9b-stats');
+  await closeModal();
+  check(!(await page.evaluate(() => document.querySelector('#modal').classList.contains('on'))), 'the STATS page closes');
   await page.click('#btnSettings');
   check(/saved \d+ s ago/.test(await page.textContent('#saveStat')), `settings show the save status (${await page.textContent('#saveStat')})`);
   await page.click('[data-act="sfx"]');
