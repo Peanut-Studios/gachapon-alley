@@ -5,6 +5,7 @@
 // The scene only reads the game. It never changes it.
 import { SERIES, fmt } from './data.js';
 import { G, Machine, MachineKit } from './scene_machine.js';
+import { capsuleAtlas } from './scene_capsules.js';
 import { Backdrop, V, GROUND } from './scene_backdrop.js';
 import { Wall } from './scene_wall.js';
 import { Fx, TIER } from './scene_fx.js';
@@ -15,7 +16,7 @@ const K_SIDE = 0.86;
 const POPS_PER_SEC = 12; // capsules animated per second on the focused machine (rare ones always get through)
 const RARE_PER_SEC = 3; // of those, SSR / HOLO / star-up pops (UR, SECRET and new toys are never skipped)
 const FOLD_EVERY = 0.3; // seconds: the rest are summed into one floating yen number
-const SIDE = { x: 112, y: 372, w: 224, h: 386, every: 4 }; // a side machine's own canvas: its box around the feet, and how often it is redrawn
+const SIDE = { x: 112, y: 372, w: 224, h: 386 }; // a side machine's own canvas: its box around the feet
 const rnd = (a, b) => a + Math.random() * (b - a);
 const FIREWORK = ['#ff3d8b', '#2de2e6', '#ffe14d', '#9dff5a', '#ff9a3d', '#9b5cff'];
 
@@ -43,7 +44,28 @@ export class Scene {
     this.fever = game.feverOn ? 1 : 0;
     this.tokens = 3; this.rareTokens = 2; this.lastBig = -99; this.lastFlash = -99; this.fold = 0; this.foldT = 0; this.lane = 0; this.side = 1; this.tenK = 0;
     this.show = 0; this.showCd = 0; this.queue = [];
+    this.focus = game.s.focus; this.jobs = [];
     this.fx.reset();
+    this.warm();
+  }
+
+  // Sprites that are made the first time they are needed (a machine's capsule strips, the rarity capsules, the
+  // toy pictures at their sizes) would each cost a frame right when a machine is first looked at. This queues
+  // them instead: update() makes one per frame. Looking at another machine puts that machine's first.
+  warm() {
+    if (!this.kit) return;
+    const g = this.game; const fx = this.fx; const jobs = [];
+    const order = [g.s.focus, ...SERIES.map((_, i) => i).filter((i) => i !== g.s.focus).sort((a, b) => Math.abs(a - g.s.focus) - Math.abs(b - g.s.focus))];
+    for (let tier = 0; tier < 6; tier++) jobs.push(() => fx.atlasOf(tier), () => fx.halfOf(tier, 'top'), () => fx.halfOf(tier, 'bot'));
+    for (const i of order) {
+      if (!g.s.machines[i].unlocked) continue;
+      const m = this.machines[i];
+      jobs.push(() => { m.ensure(this.kit, g, this.epoch); this.kit.catOf(i); });
+      const strips = [];
+      for (let c = 0; c < 3; c++) jobs.push(() => { if (!m.caps || m.atlas) return; strips[c] = capsuleAtlas(m.caps[c]); if (strips[0] && strips[1] && strips[2]) m.atlas = strips; });
+      if (i === g.s.focus) for (const toy of SERIES[i].toys) jobs.push(() => fx.warmToy(toy));
+    }
+    this.jobs = jobs;
   }
 
   rebake() {
@@ -51,6 +73,7 @@ export class Scene {
     this.epoch += 1;
     this.wall.build(this.ps, this.SP);
     this.fx.build(this.ps);
+    this.warm();
   }
 
   resize() {
@@ -69,6 +92,7 @@ export class Scene {
     if (SP !== this.SP) { this.SP = SP; this.wall.build(ps, SP); }
     this.cam = camAt * SP;
     this.back.build(this.W, ps, 7 * SP);
+    if (this.jobs) this.warm();
   }
 
   // ---------- events ----------
@@ -83,20 +107,18 @@ export class Scene {
     for (const e of events) {
       const m = e.machine !== undefined ? this.machines[e.machine] : null;
       switch (e.type) {
-        case 'crank': {
-          m.crank(e.manual, e.count);
-          if (e.machine !== focus && m.sparkCd <= 0 && this.onScreen(e.machine)) {
-            m.sparkCd = rnd(0.35, 0.8);
-            const k = this.scaleOf(e.machine);
-            fx.sparkle(this.machineX(e.machine) + rnd(-14, 14), G.FEET + (G.CHUTE.y - 4) * k, '#ffe14d', 2, 46);
-          }
-          break;
-        }
+        case 'crank': m.crank(e.manual, e.count); break; // the dial turns, the capsules jump, the cat beckons
         case 'pull': {
           const tier = TIER[e.rarity] || 0;
           const rare = e.isNew || tier >= 3 || e.holo || e.starUp || e.tag === 'ten';
+          // Only the machine you are looking at opens capsules. The others just keep turning; an ULTRA RARE or a
+          // SECRET from one of them lights its sign for a moment (the page shows a small notice).
           if (e.machine !== focus) {
-            if (rare && tier >= 3 && this.onScreen(e.machine)) fx.sparkle(this.machineX(e.machine), G.FEET + G.CHUTE.y * this.scaleOf(e.machine), '#ffffff', 5, 80);
+            if (tier >= 4 && this.onScreen(e.machine)) {
+              const k = this.scaleOf(e.machine); const x = this.machineX(e.machine); const y = G.FEET + (G.MARQ.y + G.MARQ.h / 2) * k;
+              const c = tier >= 5 ? '#ff3d8b' : '#ffe14d';
+              fx.ring(x, y, 20, 112, 0.6, c, 7, tier >= 5); fx.sparkle(x, y, '#ffffff', 10, 150); fx.sparkle(x, y, c, 8, 110);
+            }
             break;
           }
           // Who gets animated: SECRET, UR and new toys always; SSR, HOLO and star-ups a few a second;
@@ -175,6 +197,12 @@ export class Scene {
     dt = clamp(dt || 0, 0, 0.1);
     const g = this.game; const s = g.s; const fx = this.fx; const SP = this.SP;
     this.t += dt;
+    if (s.focus !== this.focus) { // looking at another machine: the capsules still rolling at the old one are gone
+      this.focus = s.focus; this.fold = 0; this.tenK = 0;
+      fx.leave();
+      this.warm();
+    }
+    if (this.jobs.length && dt < 0.03) this.jobs.shift()(); // one small piece of preparation per frame, never in a slow one
     const target = s.focus * SP;
     this.cam += (target - this.cam) * (1 - Math.exp(-dt * 6.5));
     if (Math.abs(target - this.cam) < 0.04) this.cam = target;
@@ -248,8 +276,10 @@ export class Scene {
     env.state = this.game.s.machines[i].unlocked ? 'open' : i === env.next ? 'next' : 'far';
   }
 
-  // A machine to the side changes little: it is drawn into its own small canvas a few times a second
-  // (every frame while its shutter rolls up) and copied from there.
+  // A machine to the side: its cabinet holds still, so it is kept as a picture in a small canvas of its own
+  // and copied from there. What moves (capsules, dial, lights, the cat) is drawn on top every frame, so a side
+  // machine runs as smoothly as the one in the middle. A machine whose shutter is down or rolling up has no
+  // such parts and is drawn whole into its canvas.
   drawSide(c, i, env, ox, oy) {
     const m = this.machines[i]; const px = this.px; const k = this.scaleOf(i);
     const cw = Math.ceil(SIDE.w * k * px); const ch = Math.ceil(SIDE.h * k * px);
@@ -258,17 +288,23 @@ export class Scene {
       const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
       S = m.side = { c: cv, g: cv.getContext('2d'), key: '' };
     }
-    const key = `${env.state}|${env.afford}|${env.dim.toFixed(2)}|${m.key}`;
-    const busy = (m.opening && m.open < 1) || m.lockDrop || (m.catIn > 0 && m.catIn < 1);
-    if (busy || key !== S.key || (this.frame + i * 3) % SIDE.every === 0) {
+    const live = m.settled();
+    const key = `${live}|${env.state}|${env.afford}|${env.dim.toFixed(2)}|${m.key}`;
+    const moving = !live && ((m.opening && m.open < 1) || m.lockDrop || m.bump >= 0.02 || (env.state === 'next' && this.frame % 2 === 0)); // the price tag sways
+    if (moving || key !== S.key) {
       S.key = key;
       S.g.setTransform(1, 0, 0, 1, 0, 0); S.g.clearRect(0, 0, cw, ch);
       S.g.setTransform(px, 0, 0, px, SIDE.x * k * px, (SIDE.y * k - G.FEET) * px);
       env.snap = 0;
-      m.draw(S.g, 0, k, env);
+      m.draw(S.g, 0, k, env, live ? 'base' : 'all');
     }
+    const dx = Math.round((i * this.SP - this.cam + this.W / 2 - SIDE.x * k + ox) * px); const dy = Math.round((G.FEET - SIDE.y * k + oy) * px);
     c.setTransform(1, 0, 0, 1, 0, 0);
-    c.drawImage(S.c, Math.round((i * this.SP - this.cam + this.W / 2 - SIDE.x * k + ox) * px), Math.round((G.FEET - SIDE.y * k + oy) * px));
+    c.drawImage(S.c, dx, dy);
+    if (live) { // on the same whole pixels as the picture under it
+      c.setTransform(px, 0, 0, px, dx + SIDE.x * k * px, dy + (SIDE.y * k - G.FEET) * px);
+      m.draw(c, 0, k, env, 'live');
+    }
   }
 
   draw() {
