@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<!-- Harness for the alley canvas (game/js/scene.js): one canvas, the bot plays, URL parameters stage situations.
+  ?t=30        run the rules for 30 seconds of bot play before showing (no animation)
+  ?rich=1      every machine open, lucky cats, upgrades and a pile of toys
+  ?focus=3     look at machine 3 (rich=1 or enough play needed to have it open)
+  ?fever=1     FEVER stays on
+  ?yen=5000    set the wallet (to see the "can afford" glow on the next machine)
+  ?bot=0       nobody plays;  ?crank=0 the bot buys but does not crank;  ?speed=2 time runs faster
+  ?manual=1    no animation loop: tools/scene_shots.mjs drives time with __scene.advance(seconds)
+  ?perf=1      log the average update + draw time
+  From the console: __scene.fire('SECRET', { holo: true, isNew: true }), __scene.event({ type: 'set', machine: 0 })
+-->
+<html><head><meta charset="utf-8"><title>scene demo</title>
+<style>
+  @font-face { font-family: 'Dela Gothic One'; src: url('../game/assets/fonts/DelaGothicOne.woff2') format('woff2'); font-display: block; }
+  @font-face { font-family: 'DotGothic16'; src: url('../game/assets/fonts/DotGothic16.woff2') format('woff2'); font-display: block; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hud { position: fixed; left: 6px; bottom: 4px; color: #fff; font: 11px monospace; opacity: .7; pointer-events: none; }
+</style></head>
+<body><canvas id="scene"></canvas><div id="hud"></div>
+<script type="module">
+import { SERIES, RARITY_ORDER, SLOTS } from '../game/js/data.js';
+import { Game } from '../game/js/logic.js';
+import { Bot, applyAction } from '../game/js/bot.js';
+import { Scene } from '../game/js/scene.js';
+import { preloadToys, toyImage } from '../game/js/toyart.js';
+
+const q = new URLSearchParams(location.search);
+const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
+const game = new Game(num('seed', 7));
+const bot = new Bot({ activity: num('crank', 1) ? 1 : 0 });
+const useBot = num('bot', 1) !== 0;
+const STEP = 1 / 60;
+
+// One fixed step of the rules and the bot; the scene hears the events (but its own update is the caller's).
+function step(scene) {
+  game.step(STEP);
+  if (useBot) for (const a of bot.decide(game)) applyAction(game, a);
+  if (lockFocus >= 0 && game.s.machines[lockFocus].unlocked) game.s.focus = lockFocus;
+  if (keepFever && !game.feverOn) game.startFever();
+  if (scene) scene.handle(game.events);
+  game.events.length = 0;
+}
+function play(seconds, scene) {
+  for (let t = 0; t < seconds; t += STEP) { step(scene); if (scene) scene.update(STEP); }
+}
+let lockFocus = -1; const keepFever = num('fever', 0) === 1;
+if (num('rich', 0)) {
+  const s = game.s; let k = 0;
+  s.machines.forEach((m, i) => { m.unlocked = true; m.helper = [30, 24, 20, 16, 12, 8, 5, 2][i]; m.value = 20 - i * 2; m.luck = 5; m.since = Math.floor(game.pityAt(i) * ((i * 0.17 + 0.12) % 1)); });
+  for (const sr of SERIES) for (const t of sr.toys) { k += 1; if (t.rarity !== 'SECRET' && k % 7 !== 0) s.toys[t.id] = { n: 30, holo: k % 5 === 0 ? 1 : 0 }; }
+  s.toys[SERIES[1].toys[15].id] = { n: 1, holo: 0 };
+  Object.assign(s.shop, { sign: 12, grip: 4, twin: 6, holo: 5 });
+  s.yen = 1e12; game.recount();
+}
+const pre = num('t', 0);
+const savedBot = useBot;
+if (pre > 0) { const t0 = performance.now(); play(pre, null); console.log(`pre-ran ${pre}s of play in ${Math.round(performance.now() - t0)} ms`); }
+if (q.has('focus')) { lockFocus = num('focus', 0); if (game.s.machines[lockFocus].unlocked) game.s.focus = lockFocus; }
+if (q.has('yen')) game.s.yen = num('yen', 0);
+if (keepFever) game.startFever();
+game.events.length = 0;
+
+await preloadToys();
+await Promise.all(SERIES[game.s.focus].toys.map((t) => toyImage(t.id, { holo: true }).decode().catch(() => {}))); // so staged HOLO pulls show at once
+await Promise.all([document.fonts.load("20px 'Dela Gothic One'", 'ガチャ'), document.fonts.load("20px 'DotGothic16'", 'ガチャ')]).catch(() => {});
+const canvas = document.getElementById('scene');
+const scene = new Scene(canvas, game);
+addEventListener('resize', () => scene.resize());
+
+// A staged pull from the focused machine: fire('SSR', { holo, isNew, starUp })
+function fire(rarity = 'SSR', o = {}) {
+  const i = game.s.focus; const slot = SLOTS.lastIndexOf(rarity); const toy = SERIES[i].toys[slot < 0 ? 0 : slot];
+  scene.handle([{ type: 'crank', machine: i, manual: true, count: 1 }, { type: 'pull', machine: i, toy: toy.id, rarity: toy.rarity, holo: !!o.holo, newHolo: false, yen: o.yen || 123456, isNew: o.isNew !== false, starUp: o.starUp || 0, manual: true, pity: false, tag: '' }]);
+}
+const perf = { n: 0, sum: 0, max: 0, avg: 0 };
+function frame(dt) {
+  const t0 = performance.now();
+  scene.update(dt); scene.draw();
+  const ms = performance.now() - t0;
+  perf.n += 1; perf.sum += ms; perf.max = Math.max(perf.max, ms); perf.avg = perf.sum / perf.n;
+}
+window.__scene = {
+  scene, game, perf, fire,
+  event: (e) => scene.handle([e]),
+  focus(i) { lockFocus = i; game.s.machines[i].unlocked && game.setFocus(i); },
+  // runs the game and the scene forward in fixed steps, then draws once
+  advance(seconds) { play(seconds, scene); scene.draw(); },
+  step: () => step(scene), STEP,
+  // Times `frames` frames of update + draw. flush = true reads one pixel back after each draw, which makes a
+  // browser without a graphics card finish painting inside the measurement (otherwise it paints later, unseen).
+  measure(frames = 300, flush = true) {
+    const ctx = scene.ctx; const ts = [];
+    for (let k = 0; k < frames; k++) {
+      step(scene);
+      const t0 = performance.now();
+      scene.update(STEP); scene.draw();
+      if (flush) ctx.getImageData(0, 0, 1, 1);
+      ts.push(performance.now() - t0);
+    }
+    ts.sort((a, b) => a - b);
+    return { mean: ts.reduce((a, b) => a + b, 0) / frames, median: ts[frames >> 1], p95: ts[Math.floor(frames * 0.95)], max: ts[frames - 1], particles: scene.fx.p.length, pops: scene.fx.pops.length };
+  },
+};
+canvas.addEventListener('pointerdown', (e) => {
+  const r = canvas.getBoundingClientRect(); const h = scene.hit(e.clientX - r.left, e.clientY - r.top);
+  if (h === 'crank') { game.crank(); } else if (h && game.s.machines[h.machine].unlocked) { lockFocus = h.machine; game.setFocus(h.machine); }
+  console.log('hit', JSON.stringify(h));
+});
+if (q.has('pull')) fire(q.get('pull'), { holo: num('holo', 0) === 1, starUp: num('star', 0) });
+
+const speed = num('speed', 1); const hud = document.getElementById('hud');
+if (num('manual', 0)) { scene.update(0); scene.draw(); } else {
+  let last = performance.now(); let acc = 0;
+  const loop = (now) => {
+    const dt = Math.min(0.1, (now - last) / 1000) * speed; last = now; acc += dt;
+    while (acc >= STEP) { acc -= STEP; step(scene); }
+    frame(dt);
+    if (perf.n % 30 === 0) hud.textContent = `${perf.avg.toFixed(2)} ms avg, ${perf.max.toFixed(1)} max, particles ${scene.fx.p.length}, pops ${scene.fx.pops.length}`;
+    if (num('perf', 0) && perf.n === 400) { console.log(`PERF avg ${perf.avg.toFixed(2)} ms max ${perf.max.toFixed(2)} ms over ${perf.n} frames`); window.__perfDone = { avg: perf.avg, max: perf.max }; }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+document.body.dataset.ready = '1';
+void RARITY_ORDER; void savedBot;
+</script></body></html>

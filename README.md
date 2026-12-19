@@ -1,33 +1,31 @@
-# Web game template
+# Gachapon Alley (ガチャポン横丁)
 
-The studio template for small web games: a crisp HTML/CSS interface around a small pixel-art canvas, a bot that playtests every change, branches that ship themselves when CI passes, and `main` shipping to itch.io. A game is about 0.5 MB, with no engine and no build step.
+An idle collecting game: crank capsule machines in a neon Tokyo back alley until you own every toy. 8 machines, 128 toys in six rarities, HOLO copies, lucky cats that crank for you, FEVER time, offline earnings and a ranking. `GAME.md` is the design, `docs/ARCHITECTURE.md` the contract between modules, `docs/TOYS.md` the guide for drawing toys.
 
-It ships a tiny sample game, "Slime Smack", so everything runs from the first commit. The full reference game is `MiBingy/pocket-warband`.
-
-## New game
-1. `tools/new_game.sh <repo-name>` (or GitHub "Use this template"). Then add the repo secret `BUTLER_API_KEY`. The itch.io slug defaults to the repo name; set the repo variable `ITCH_GAME` if it differs.
-2. Nothing to do on itch.io. Within 15 minutes the itch-covers job on the studio PC (TELETRAAN1) creates the page as a Draft (Kind: HTML, title and tagline from the repo description "Title: tagline") and re-runs the build so it ships there.
-3. Fill in `GAME.md`. Replace everything marked `SAMPLE` (see `CLAUDE.md`).
-4. Nothing to do on the itch.io page by hand. After the first push from `main`, the itch-covers job on the studio PC (TELETRAAN1, every 15 minutes) uploads `itch/cover.png` (630x500) as the cover, ticks "This file will be played in the browser" on the `html5` upload, and sets the embed from `itch/embed.json`: 1280x720, fullscreen button, mobile friendly, landscape. Change that file if a game needs another size. The store page (tagline, genre, tags, description) comes from `itch/page.json` the same way. Never leave the embed on "Auto-detect size": it only works for Unity, and the page then shows "No dimensions provided or detected".
+Plain JavaScript modules, HTML and CSS: no engine, no build step, no image or audio files. The alley is a canvas drawn in code, the toys are SVG figures built in code, the sound is synthesized.
 
 ## Commands
 ```bash
-npm run dev               # serve game/ on http://127.0.0.1:8080/ (add ?seed=123 for a fixed game)
-node tests/playtest.mjs   # rule checks + the bot plays whole games
-node tests/smoke.mjs      # the bot plays a whole game in Chromium by clicking; screenshots to build/screens
-tools/verify.sh           # everything above + the web build in build/web
-node tools/cover.mjs      # itch.io cover to itch/cover.png, from tools/cover.html
-python3 tools/atlas_sheet.py slime bat   # contact sheet of art_sources/atlas folders, to pick sprites
-python3 tools/import_art.py              # copy the picks into game/assets/sprites
-tools/ship.sh             # butler push build/web to itch.io (CI does this from main)
+npm run dev                      # serve game/ on http://127.0.0.1:8080/ (?seed=123 fixed game, ?fresh=1 new save, ?nosave=1, ?mute=1, ?board=mock)
+node tests/playtest.mjs          # rule checks + the bot plays whole games
+node tests/smoke.mjs             # the bot plays in Chromium by clicking; screenshots to build/screens
+node tests/leaderboard.mjs       # the ranking server's rules, against an in-memory database
+tools/verify.sh                  # everything above + the font check and the web build in build/web
+node tools/cover.mjs             # itch.io cover to itch/cover.png, from tools/cover.html
+node tools/toysheet.mjs sushi    # contact sheet of one series' toys to build/toys-sushi.png
+node tools/scene_shots.mjs       # staged pictures of the alley to build/scene
+node tools/audio_check.mjs       # renders every sound and checks loudness and timing
+node tools/balance.mjs           # a bot game's timeline; node tools/sweep.mjs compares machine value ratios
+python3 tools/fonts.py           # re-subset the fonts after adding Japanese text (pip install fonttools brotli)
 ```
 Playwright: `npm ci && npx playwright install chromium` (CI does this).
 
 ## Layout
-- `game/`: the web build. `index.html`, `css/style.css` (all colors in `:root`), `js/` (`data.js` content, `logic.js` rules, `scene.js` canvas, `main.js` wiring, `bot.js` playtest bot, `rng.js` seeded RNG), `assets/` sprites and fonts.
-- `tests/`: `playtest.mjs` (Node) and `smoke.mjs` (Chromium).
-- `tools/`: verify, ship, cover, art import, dev server, new game.
-- `art_sources/atlas/`: 413 CC0 16x16 sprites to pick from (not shipped).
+- `game/`: the web build. `index.html`, `css/style.css` (colors in `:root`), `js/` (`data.js` content, `logic.js` rules, `bot.js` playtest bot, `scene*.js` the alley, `toykit.js` + `toys/` the toy art, `audio*.js` sound, `ui*.js` + `main.js` the page, `leaderboard.js` the ranking client), `assets/fonts`.
+- `tests/`: `playtest.mjs` (Node), `smoke.mjs` (Chromium), `leaderboard.mjs` (the Worker).
+- `tools/`: verify, ship, cover, fonts, balance and the art and sound harnesses.
+- `server/`: the ranking server, a Cloudflare Worker with a D1 database. See `server/README.md`. The game hides the ranking while `LEADERBOARD_URL` in `data.js` is empty.
+- `itch/`: `cover.png`, `embed.json` (1280x720) and `page.json` (store text), applied to the itch.io page by the studio PC.
 
-## Auto-merge
-Pushing a `claude/*` branch is enough: `build` runs on the push, and when it passes `.github/workflows/automerge.yml` merges the branch's PR, or opens one itself, or (if Actions may not open PRs) merges the branch into main directly. Then the main build ships to itch.io. A sweep every 15 minutes starts the build of recent `claude/*` branches that have neither a PR nor a build. Open the branch as a draft PR, or label its PR `hold`, to stop it shipping.
+## Shipping
+Push a `claude/*` branch. A green build merges itself into `main`, and `main` ships to itch.io.

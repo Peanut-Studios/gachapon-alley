@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<!-- A bare page to hear (and measure) every sound of the game. Serve the repo (node tools/serve.mjs . 8080) and open
+     /tools/audio_demo.html. tools/audio_check.mjs drives it through window.demo. Add ?mute=1 to test the mute switch. -->
+<html><head><meta charset="utf-8"><title>Gachapon Alley: audio demo</title>
+<style>
+  body { margin: 16px; font: 14px/1.4 monospace; background: #140b2e; color: #fff6e0; }
+  button { font: inherit; margin: 3px; padding: 6px 10px; background: #2a1458; color: #ffe14d; border: 2px solid #ff3d8b; cursor: pointer; }
+  h3 { margin: 14px 0 4px; color: #2de2e6; }
+  #meter { white-space: pre; color: #9dff5a; }
+</style>
+<script>
+  // Counts every AudioContext the page makes, so the check can prove that nothing is made before init() or with ?mute=1.
+  window.__ctxCount = 0;
+  for (const name of ['AudioContext', 'webkitAudioContext']) {
+    const Real = window[name];
+    if (Real) window[name] = class extends Real { constructor(...args) { super(...args); window.__ctxCount += 1; } };
+  }
+</script></head>
+<body>
+<h3>Gachapon Alley audio demo (click anything to start the sound)</h3>
+<div id="buttons"></div>
+<div id="meter"></div>
+<script type="module">
+import { audio, audioDebug } from '../game/js/audio.js';
+
+// What the game passes to audio.handle(): only the fields the sound reads.
+const game = { s: { focus: 0, fever: { left: 0 }, golden: { left: 0 } } };
+const pull = (rarity, more = {}) => ({ type: 'pull', machine: 0, toy: 'sushi_tamago', rarity, holo: false, newHolo: false, yen: 10, isNew: false, starUp: 0, manual: false, pity: false, tag: '', ...more });
+const send = (...events) => audio.handle(events, game);
+
+// Every effect, fired through the public API exactly as the game does.
+const effects = {
+  'crank (manual)': () => send({ type: 'crank', machine: 0, manual: true, count: 1 }),
+  'crank (lucky cat)': () => send({ type: 'crank', machine: 0, manual: false, count: 1 }),
+  'pull N': () => send(pull('N')),
+  'pull N manual (+coin)': () => send(pull('N', { manual: true })),
+  'pull R': () => send(pull('R')),
+  'pull SR': () => send(pull('SR')),
+  'pull SSR': () => send(pull('SSR')),
+  'pull UR': () => send(pull('UR')),
+  'pull SECRET': () => send(pull('SECRET')),
+  'pull N + new': () => send(pull('N', { isNew: true })),
+  'pull N + holo': () => send(pull('N', { holo: true })),
+  'pull N + star': () => send(pull('N', { starUp: 2 })),
+  'pull SSR, other machine': () => send(pull('SSR', { machine: 3 })),
+  unlock: () => send({ type: 'unlock', machine: 1 }),
+  upgrade: () => send({ type: 'upgrade', machine: 0, track: 'helper', level: 2, n: 1 }),
+  shop: () => send({ type: 'shop', id: 'sign', level: 1 }),
+  set: () => send({ type: 'set', machine: 0 }),
+  win: () => send({ type: 'win', time: 3600 }),
+  complete: () => send({ type: 'complete', time: 99999 }),
+  fever: () => { game.s.fever.left = 12; send({ type: 'fever', time: 12, mult: 3 }); },
+  feverEnd: () => { game.s.fever.left = 0; send({ type: 'feverEnd' }); },
+  golden: () => { game.s.golden.left = 18; send({ type: 'golden', life: 18 }); },
+  goldenGone: () => { game.s.golden.left = 0; send({ type: 'goldenGone' }); },
+  'goldenClaim yen': () => { game.s.golden.left = 0; send({ type: 'goldenClaim', kind: 'yen', yen: 5000 }); },
+  'goldenClaim fever': () => { game.s.golden.left = 0; send({ type: 'goldenClaim', kind: 'fever', yen: 0 }); },
+  'goldenClaim tenpull': () => {
+    game.s.golden.left = 0;
+    const ten = ['N', 'R', 'N', 'N', 'SR', 'N', 'R', 'N', 'N', 'SSR'].map((r) => pull(r, { tag: 'ten' }));
+    send({ type: 'goldenClaim', kind: 'tenpull', yen: 0 }, ...ten);
+  },
+  'ui click': () => audio.ui('click'),
+  'ui buy': () => audio.ui('buy'),
+  'ui deny': () => audio.ui('deny'),
+  'ui tab': () => audio.ui('tab'),
+  'ui open': () => audio.ui('open'),
+  'ui close': () => audio.ui('close'),
+};
+
+// ----- the tap: an AudioWorklet on the final output that reports the peak and the mean square of every 128-sample block -----
+const tapCode = `registerProcessor('tap', class extends AudioWorkletProcessor {
+  constructor() { super(); this.out = []; }
+  process(inputs) {
+    let peak = 0, sq = 0, n = 0;
+    for (const ch of inputs[0]) { for (let i = 0; i < ch.length; i++) { const x = ch[i]; const a = x < 0 ? -x : x; if (a > peak) peak = a; sq += x * x; } n += ch.length; }
+    this.out.push(peak, n ? sq / n : 0);
+    if (this.out.length >= 32) { this.port.postMessage(this.out); this.out = []; }
+    return true;
+  }
+});`;
+const rec = { peak: [], ms: [], rate: 48000 };
+const AUDIBLE = 0.002;
+
+const demo = {
+  audio, debug: audioDebug, game, effects, rec,
+  init() { audio.init(); },
+  fire(name) { effects[name](); },
+  // Starts recording the master output (after the limiter). Needs init() first.
+  async tap() {
+    const E = audioDebug.engine;
+    if (!E || rec.node) return !!rec.node;
+    const url = URL.createObjectURL(new Blob([tapCode], { type: 'text/javascript' }));
+    await E.ctx.audioWorklet.addModule(url);
+    rec.node = new AudioWorkletNode(E.ctx, 'tap', { numberOfOutputs: 0 });
+    rec.node.port.onmessage = (ev) => { const a = ev.data; for (let i = 0; i < a.length; i += 2) { rec.peak.push(a[i]); rec.ms.push(a[i + 1]); } };
+    rec.rate = E.ctx.sampleRate;
+    E.tap.connect(rec.node);
+    return true;
+  },
+  mark() { return rec.peak.length; },
+  // Levels of everything recorded since `from` (a mark): peak, RMS over the audible stretch, seconds audible, seconds of silence at the end.
+  measure(from = 0) {
+    const block = 128 / rec.rate;
+    let first = -1; let last = -1; let peak = 0;
+    for (let i = from; i < rec.peak.length; i++) {
+      if (rec.peak[i] > peak) peak = rec.peak[i];
+      if (rec.peak[i] >= AUDIBLE) { if (first < 0) first = i; last = i; }
+    }
+    let sum = 0;
+    for (let i = first; first >= 0 && i <= last; i++) sum += rec.ms[i];
+    const n = first < 0 ? 0 : last - first + 1;
+    return { peak, rms: n ? Math.sqrt(sum / n) : 0, audible: n * block, quiet: (rec.peak.length - 1 - (last < 0 ? from - 1 : last)) * block, recorded: (rec.peak.length - from) * block };
+  },
+  // The loudness of each block since `from` (for measuring the tempo).
+  envelope(from = 0) { return rec.ms.slice(from).map(Math.sqrt); },
+  // n mixed pull events (plus the cranks) over `seconds`, in frame-sized batches like the game sends them.
+  // mix 'harsh': far more rare toys than the game ever gives (the worst case for the voice cap and the limiter).
+  // mix 'late': the real odds of a late game (eight machines, HOLO at its 5% cap), with ONE SECRET in the middle.
+  storm(n = 2000, seconds = 5, mix = 'harsh') {
+    const late = mix === 'late';
+    const tiers = late ? [['N', 65], ['R', 24], ['SR', 7.5], ['SSR', 2.4], ['UR', 0.1]] : [['N', 60], ['R', 20], ['SR', 9], ['SSR', 6], ['UR', 3], ['SECRET', 2]];
+    const odds = late ? { isNew: 0.002, holo: 0.05, starUp: 0.005 } : { isNew: 0.15, holo: 0.08, starUp: 0.05 };
+    const roll = () => { let r = Math.random() * 100; for (const [id, w] of tiers) { if (r < w) return id; r -= w; } return 'N'; };
+    const sent = { pulls: 0, batches: 0, N: 0, R: 0, SR: 0, SSR: 0, UR: 0, SECRET: 0, isNew: 0, holo: 0, starUp: 0 };
+    const t0 = performance.now();
+    return new Promise((resolve) => {
+      const timer = setInterval(() => {
+        const due = Math.min(n, Math.floor(((performance.now() - t0) / 1000 / seconds) * n));
+        const batch = [];
+        while (sent.pulls < due) {
+          const machine = Math.random() < 0.6 ? 0 : 1 + Math.floor(Math.random() * 7);
+          const jackpot = late && sent.pulls === Math.floor(n * 0.4);
+          const ev = jackpot ? pull('SECRET', { isNew: true })
+            : pull(roll(), { machine, manual: machine === 0 && Math.random() < 0.1, isNew: Math.random() < odds.isNew, holo: Math.random() < odds.holo, starUp: Math.random() < odds.starUp ? 2 : 0 });
+          sent.pulls += 1; sent[ev.rarity] += 1;
+          for (const k of ['isNew', 'holo', 'starUp']) if (ev[k]) sent[k] += 1;
+          batch.push({ type: 'crank', machine, manual: ev.manual, count: 1 }, ev);
+        }
+        if (batch.length) { sent.batches += 1; audio.handle(batch, game); }
+        if (sent.pulls >= n) { clearInterval(timer); resolve(sent); }
+      }, 16);
+    });
+  },
+};
+window.demo = demo;
+
+// ----- buttons for ears -----
+const box = document.getElementById('buttons');
+const button = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { audio.init(); fn(); }; box.append(b); };
+const heading = (text) => { const h = document.createElement('h3'); h.textContent = text; box.append(h); };
+heading('effects');
+for (const name of Object.keys(effects)) button(name, effects[name]);
+heading('music and settings');
+button('music on', () => audio.set({ music: true }));
+button('music off', () => audio.set({ music: false }));
+button('FEVER music', () => { game.s.fever.left = 12; send({ type: 'fever', time: 12, mult: 3 }); });
+button('normal music', () => { game.s.fever.left = 0; send({ type: 'feverEnd' }); });
+button('effects on', () => audio.set({ sfx: true }));
+button('effects off', () => audio.set({ sfx: false }));
+for (const v of [0.3, 0.7, 1]) button(`volume ${v}`, () => audio.set({ volume: v }));
+button('storm: 2000 pulls in 5 s', () => demo.storm());
+setInterval(() => {
+  const E = audioDebug.engine;
+  document.getElementById('meter').textContent = E
+    ? `voices now ${E.stats.live}   peak effects ${E.meter.peakSfx}  music ${E.meter.peakMusic}  total ${E.meter.peakTotal}   started ${E.stats.started}   pops ${audioDebug.stats.pops} (dropped ${audioDebug.stats.popsDropped})   errors ${audioDebug.stats.errors}`
+    : `no sound yet (muted: ${audioDebug.muted})`;
+}, 250);
+document.body.dataset.ready = '1';
+</script></body></html>

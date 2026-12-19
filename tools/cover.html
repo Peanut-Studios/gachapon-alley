@@ -1,23 +1,58 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><link rel="stylesheet" href="../game/css/style.css">
-<!-- itch.io cover, 630x500. Rendered by tools/cover.mjs. SAMPLE: stage your own game's scene. -->
+<!-- itch.io cover, 630x500. Rendered by tools/cover.mjs: the real alley canvas with a machine mid-FEVER, the logo
+     and a row of toys drawn by the game's own toy code. -->
+<html><head><meta charset="utf-8"><title>cover</title>
 <style>
-  html, body { margin: 0; width: 630px; height: 500px; overflow: hidden; background: #0b0910; }
-  #scene { position: absolute; left: -165px; top: -40px; width: 960px; height: 540px; image-rendering: pixelated; }
-  .shade { position: absolute; inset: 0; background: linear-gradient(rgba(11,9,16,.85) 0, rgba(11,9,16,0) 32%, rgba(11,9,16,0) 72%, rgba(11,9,16,.9) 100%); }
-  .title { position: absolute; top: 30px; left: 0; right: 0; text-align: center; font-family: 'Press Start 2P'; font-size: 44px; line-height: 1.25; color: #ffd23a; text-shadow: 5px 5px 0 #4a2f00; }
-  .tag { position: absolute; bottom: 22px; left: 0; right: 0; text-align: center; font-family: 'Press Start 2P'; font-size: 13px; color: #ece4f4; text-shadow: 2px 2px 0 #000; }
-  .floaters { display: none; }
+  @font-face { font-family: 'Dela Gothic One'; src: url('../game/assets/fonts/DelaGothicOne.woff2') format('woff2'); font-display: block; }
+  @font-face { font-family: 'DotGothic16'; src: url('../game/assets/fonts/DotGothic16.woff2') format('woff2'); font-display: block; }
+  :root { --ink: #140b2e; --indigo: #2a1763; --pink: #ff3d8b; --pink2: #ff8fc0; --cyan: #2ee6f0; --yellow: #ffe14a; --cream: #fff6dc; }
+  html, body { margin: 0; }
+  body { width: 630px; height: 500px; overflow: hidden; position: relative; background: var(--ink); font-family: 'Dela Gothic One', sans-serif; }
+  canvas { position: absolute; left: 0; top: 0; width: 630px; height: 500px; display: block; }
+  .shade { position: absolute; inset: 0; background: linear-gradient(rgba(20, 11, 46, .88) 0, rgba(20, 11, 46, .5) 26%, rgba(20, 11, 46, 0) 44%, rgba(20, 11, 46, 0) 60%, rgba(20, 11, 46, .9) 84%, rgba(20, 11, 46, .96) 100%); }
+  .rays { position: absolute; left: 50%; top: 90px; width: 900px; height: 900px; margin: -450px; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 61, 139, .3) 0 6deg, transparent 6deg 12deg); -webkit-mask-image: radial-gradient(#000 12%, transparent 46%); mask-image: radial-gradient(#000 12%, transparent 46%); }
+  .jp { position: absolute; left: 50%; top: 14px; transform: translateX(-50%) rotate(-3deg) skewX(-8deg); font-size: 17px; line-height: 1; color: var(--ink); background: var(--pink2); border: 3px solid var(--ink); padding: 6px 13px 5px; box-shadow: 3px 3px 0 var(--ink); letter-spacing: .1em; white-space: nowrap; }
+  h1 { position: absolute; left: 0; right: 0; top: 44px; margin: 0; display: flex; flex-direction: column; align-items: center; font-size: 68px; line-height: .95; font-weight: 400; letter-spacing: .02em; }
+  h1 span { color: var(--yellow); -webkit-text-stroke: 11px var(--ink); paint-order: stroke fill; text-shadow: 5px 5px 0 var(--pink); }
+  h1 em { font-style: normal; color: var(--cyan); -webkit-text-stroke: 11px var(--ink); paint-order: stroke fill; text-shadow: 5px 5px 0 var(--pink); transform: rotate(-3deg); margin-top: -6px; }
+  .toys { position: absolute; left: 0; right: 0; bottom: 40px; display: flex; justify-content: center; align-items: flex-end; gap: 2px; }
+  .toys span { width: 92px; height: 92px; filter: drop-shadow(4px 4px 0 rgba(20, 11, 46, .8)); }
+  .toys span:nth-child(2n) { width: 104px; height: 104px; }
+  .toys svg { width: 100%; height: 100%; display: block; }
+  .tag { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); white-space: nowrap; font: 20px/1 'DotGothic16', monospace; color: var(--ink); background: var(--yellow); border: 3px solid var(--ink); border-radius: 999px; padding: 5px 16px 6px; box-shadow: 3px 3px 0 var(--pink); }
+  .tag b { font-family: 'Dela Gothic One', sans-serif; font-weight: 400; }
 </style></head>
-<body><canvas id="scene" width="320" height="180"></canvas><div class="shade"></div>
-<div class="title">SLIME<br>SMACK</div><div class="tag">SMACK IT BEFORE IT ESCAPES</div><div id="fl" class="floaters"></div>
+<body>
+<canvas id="scene"></canvas>
+<div class="shade"></div><div class="rays"></div>
+<div class="jp">ガチャポン横丁</div>
+<h1><span>GACHAPON</span><em>ALLEY</em></h1>
+<div class="toys" id="toys"></div>
+<div class="tag"><b>128</b> capsule toys to collect</div>
 <script type="module">
-import { Scene, loadSprites } from '../game/js/scene.js';
-const sp = await loadSprites(['slime', 'grass', 'tree'], '../game/assets/sprites/');
-await document.fonts.ready;
-const scene = new Scene(document.getElementById('scene'), sp, document.getElementById('fl'));
-scene.handle([{ type: 'spawn', lane: 2 }]);
-scene.update(0.5);
+import { SERIES } from '../game/js/data.js';
+import { Game } from '../game/js/logic.js';
+import { Scene } from '../game/js/scene.js';
+import { preloadToys, toySVG } from '../game/js/toyart.js';
+
+// A late game: every machine open, lucky cats at work, FEVER on.
+const game = new Game(7); const s = game.s; let k = 0;
+s.machines.forEach((m, i) => { m.unlocked = true; m.helper = [30, 24, 20, 16, 12, 8, 5, 2][i]; m.value = 20 - i * 2; m.luck = 5; });
+for (const sr of SERIES) for (const t of sr.toys) { k += 1; if (t.rarity !== 'SECRET' && k % 7 !== 0) s.toys[t.id] = { n: 30, holo: k % 5 === 0 ? 1 : 0 }; }
+Object.assign(s.shop, { sign: 12, grip: 4, twin: 6, holo: 5 });
+s.yen = 1e12; s.focus = 2; game.recount(); game.startFever(); game.events.length = 0;
+
+await preloadToys();
+await Promise.all([document.fonts.load("20px 'Dela Gothic One'", 'ガチャポン横丁'), document.fonts.load("20px 'DotGothic16'", 'ガチャ')]).catch(() => {});
+const scene = new Scene(document.getElementById('scene'), game);
+const STEP = 1 / 60;
+for (let t = 0; t < 6; t += STEP) {
+  if (!game.feverOn) game.startFever();
+  if (game.cool <= 0) game.crank();
+  game.step(STEP); scene.handle(game.events); game.events.length = 0; scene.update(STEP);
+}
 scene.draw();
+const pick = [SERIES[0].toys[0], SERIES[1].toys[13], SERIES[3].toys[9], SERIES[2].toys[14], SERIES[7].toys[5], SERIES[5].toys[12]];
+document.getElementById('toys').innerHTML = pick.map((t, i) => `<span>${toySVG(t.id, { holo: i === 3 })}</span>`).join('');
 document.body.dataset.ready = '1';
 </script></body></html>
