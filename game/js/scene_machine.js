@@ -2,7 +2,7 @@
 // the shutter of a locked machine and the lucky cat. Local units: origin at the feet, y up is negative.
 import { SERIES, SECRET_SLOT, fmt } from './data.js';
 import {
-  INK, TAU, clamp, lerp, outBack, outCubic, makeLayer, put, putRot, glowLayer, rr, ink, celBox, star,
+  INK, TAU, clamp, smooth, outBack, outCubic, makeLayer, put, putRot, glowLayer, rr, ink, celBox, star,
   dark, light, mix, rgba, lum, font, fitFont, inkText, toyBitmap, RAINBOW,
 } from './scene_util.js';
 import { capsuleLayers, capsuleAtlas, Tumbler, drawBackRow } from './scene_capsules.js';
@@ -20,7 +20,11 @@ export const G = {
   BOX: { x: -104, y: -314, w: 208, h: 322 }, // layer bounds
   FEATURED: [0, 6, 12],
   CAT_S: 0.82,
+  // the lucky cat's raised arm, in the cat's own units: shoulder, wrist, and how far the paw folds down
+  SHOULDER: { x: 15, y: -20 }, WRIST: { x: 21, y: -39 }, FOLD: 2.6,
 };
+const DIAL_MAX = TAU * 2; // the dial never turns faster than this (radians a second): faster only strobes
+const BECKON_MIN = 0.34; const BECKON_MAX = 0.62; // seconds for one beckon of the paw
 const CREAM = '#fff6e0';
 const SIL = '#0b0620';
 const WARM = '#fff1b8';
@@ -117,53 +121,174 @@ function drawBody(g, i, thumbs) {
 }
 const lampX = (k) => -58.5 + k * 13;
 
-function drawCat(g) {
-  const W = '#fffaf0'; const SH = '#ddd3ee';
-  // tail
+// One lucky cat per machine, dressed for its series: coat colors, what it wears and what it holds.
+const CATS = [
+  { fur: '#fffaf0', shade: '#ddd3ee', earR: '#ff9a3d', inner: '#ff8fb3', patches: [[11, -46, 8, '#ff9a3d'], [-13, -45, 5.5, '#4a3a78']], collar: '#ff3b4e', hat: 'hachimaki', hold: 'sushi' },
+  { fur: '#f2453d', shade: '#c22a35', inner: '#ffb1a8', mask: '#fff1d6', belly: '#ffd23a', collar: '#ffd23a', hat: 'brows', hold: 'koban' },
+  { fur: '#fffaf0', shade: '#ddd3ee', earL: '#8d93b0', earR: '#8d93b0', inner: '#ff8fb3', patches: [[13, -44, 5.5, '#8d93b0']], collar: '#ff8fb3', hat: 'cap', hold: 'onigiri' },
+  { fur: '#63cf5a', shade: '#3fa04a', inner: '#ffe89a', belly: '#fff3c4', collar: '#3d7bff', cuff: '#ffe14d', hat: 'spikes', hold: 'egg' },
+  { fur: '#f6f2ff', shade: '#cfc5f0', earL: '#7a4bd6', earR: '#7a4bd6', inner: '#ffb7dd', patches: [[14, -27, 5.5, '#b9a3f2']], collar: '#ff9a3d', cuff: '#7a4bd6', hat: 'ofuda', hold: 'koban', tails: 2, flame: true },
+  { fur: '#fffaf0', shade: '#ddd3ee', earL: '#3d7bff', earR: '#3d7bff', inner: '#ff8fb3', patches: [[-13, -45, 6, '#3d7bff']], collar: '#ff3d8b', hat: 'glasses', hold: 'coin' },
+  { fur: '#d5deee', shade: '#97a3c0', inner: '#ff4b4b', collar: '#ff4b4b', cuff: '#3d7bff', pad: '#2de2e6', hat: 'antenna', hold: 'gear', robot: true },
+  { fur: '#fff6fb', shade: '#f0cfe3', inner: '#ff8fd0', collar: '#6d5cff', cuff: '#ffe14d', hat: 'bunny', hold: 'moon' },
+];
+const catOf = (i) => CATS[i % CATS.length];
+
+// What the cat holds against its chest, drawn around (0, 0).
+function drawHeld(g, kind) {
+  if (kind === 'sushi') {
+    rr(g, -6.5, -1.5, 13, 8, 3.4); g.fillStyle = '#fffaf0'; g.fill(); ink(g, 2);
+    rr(g, -7.6, -6.4, 15.2, 7, 3.4); g.fillStyle = '#ff8a5c'; g.fill(); ink(g, 2);
+    g.beginPath(); g.moveTo(-3.4, -5); g.lineTo(-1.4, -1); g.moveTo(1, -5); g.lineTo(3, -1); ink(g, 1.3, '#ffd0b8');
+  } else if (kind === 'onigiri') {
+    g.beginPath(); g.moveTo(0, -8.6); g.quadraticCurveTo(10.5, 5, 6, 6.8); g.lineTo(-6, 6.8); g.quadraticCurveTo(-10.5, 5, 0, -8.6); g.closePath();
+    g.fillStyle = '#fffaf0'; g.fill(); ink(g, 2.2);
+    rr(g, -3.4, 1.2, 6.8, 5.6, 1.2); g.fillStyle = '#2b2a45'; g.fill();
+  } else if (kind === 'egg') {
+    g.beginPath(); g.ellipse(0, 0, 6.2, 8.2, 0, 0, TAU); g.fillStyle = '#fff3c4'; g.fill(); ink(g, 2.2);
+    g.fillStyle = '#ff9a3d'; for (const [x, y, r] of [[-2, -3, 1.7], [2.4, 0.6, 1.4], [-1.4, 3.8, 1.2]]) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
+  } else if (kind === 'coin') {
+    g.beginPath(); g.arc(0, 0, 7.4, 0, TAU); g.fillStyle = '#ffd23a'; g.fill(); ink(g, 2.2);
+    g.beginPath(); g.arc(0, 0, 4.9, 0, TAU); ink(g, 1.2, '#b0841a');
+    g.fillStyle = '#b0841a'; g.fillRect(-1, -3, 2, 6);
+  } else if (kind === 'gear') {
+    g.beginPath();
+    for (let k = 0; k < 16; k++) { const a = (k / 16) * TAU + 0.2; const r = k % 2 ? 5.6 : 8; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+    g.closePath(); g.fillStyle = '#ffd23a'; g.fill(); ink(g, 2);
+    g.beginPath(); g.arc(0, 0, 2.4, 0, TAU); g.fillStyle = '#3a4466'; g.fill();
+  } else if (kind === 'moon') {
+    g.beginPath(); g.arc(0, 0, 7.6, 0, TAU); g.fillStyle = '#ffe14d'; g.fill(); ink(g, 2.2);
+    g.fillStyle = '#e9bf2a'; for (const [x, y, r] of [[-2.4, -2.2, 1.9], [2.6, 1.4, 1.5], [-1, 3.6, 1.1]]) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
+  } else { // koban
+    g.beginPath(); g.ellipse(0, 0, 6, 8.6, 0, 0, TAU); g.fillStyle = '#ffd23a'; g.fill(); ink(g, 2.2);
+    g.beginPath(); g.moveTo(-2.4, -3); g.lineTo(2.4, -3); g.moveTo(-2.4, 0.5); g.lineTo(2.4, 0.5); g.moveTo(-2.4, 4); g.lineTo(2.4, 4); ink(g, 1.2, '#b0841a');
+  }
+}
+
+// The cat without its raised arm. i = the machine it sits on.
+function drawCat(g, i) {
+  const C = catOf(i); const W = C.fur; const SH = C.shade;
+  // tail(s)
   g.beginPath(); g.moveTo(13, -5); g.quadraticCurveTo(27, -4, 25, -17); ink(g, 8.5); ink(g, 4.4, W);
+  if (C.tails === 2) { g.beginPath(); g.moveTo(12, -8); g.quadraticCurveTo(30, -13, 23, -27); ink(g, 8.5); ink(g, 4.4, W); }
+  // behind the head: spikes, an antenna, rabbit ears, a spirit flame
+  if (C.hat === 'spikes') {
+    g.fillStyle = '#ff9a3d';
+    for (const [x, h] of [[-7, 8], [0, 11], [7, 8]]) { g.beginPath(); g.moveTo(x - 4.4, -45); g.lineTo(x, -46.5 - h); g.lineTo(x + 4.4, -45); g.closePath(); g.fill(); ink(g, 2.2); }
+  }
+  if (C.hat === 'antenna') {
+    g.beginPath(); g.moveTo(0, -46); g.lineTo(0, -58); ink(g, 4.6); ink(g, 1.8, '#97a3c0');
+    g.beginPath(); g.arc(0, -60.5, 3.4, 0, TAU); g.fillStyle = '#ff4b4b'; g.fill(); ink(g, 2);
+  }
+  if (C.hat === 'bunny') {
+    for (const sx of [-1, 1]) {
+      g.save(); g.translate(sx * 7.5, -46); g.rotate(sx * 0.2);
+      g.beginPath(); g.ellipse(0, -11, 4.6, 12.5, 0, 0, TAU); g.fillStyle = sx > 0 ? W : SH; g.fill(); ink(g, 2.6);
+      g.beginPath(); g.ellipse(0, -10.5, 2, 8.4, 0, 0, TAU); g.fillStyle = C.inner; g.fill();
+      g.restore();
+    }
+  }
+  if (C.flame) {
+    g.beginPath(); g.moveTo(-23, -61); g.quadraticCurveTo(-14.5, -50, -22.5, -45.5); g.quadraticCurveTo(-31, -50, -23, -61); g.closePath();
+    g.fillStyle = '#2de2e6'; g.fill(); ink(g, 2);
+    g.beginPath(); g.ellipse(-22.8, -50, 2.2, 3, 0, 0, TAU); g.fillStyle = '#eaffff'; g.fill();
+  }
   // body
   g.beginPath(); g.ellipse(0, -13, 17, 14, 0, 0, TAU); g.fillStyle = SH; g.fill();
-  g.save(); g.clip(); g.beginPath(); g.ellipse(-2.5, -15, 17, 14, 0, 0, TAU); g.fillStyle = W; g.fill(); g.restore();
-  g.beginPath(); g.ellipse(0, -13, 17, 14, 0, 0, TAU); ink(g, 2.8);
-  for (const sx of [-1, 1]) { g.beginPath(); g.ellipse(sx * 8.5, -2.5, 6.5, 4, 0, 0, TAU); g.fillStyle = W; g.fill(); ink(g, 2.4); }
-  // koban coin and the resting paw
-  g.save(); g.translate(-5, -10.5); g.rotate(-0.18);
-  g.beginPath(); g.ellipse(0, 0, 6, 8.6, 0, 0, TAU); g.fillStyle = '#ffd23a'; g.fill(); ink(g, 2.2);
-  g.beginPath(); g.moveTo(-2.4, -3); g.lineTo(2.4, -3); g.moveTo(-2.4, 0.5); g.lineTo(2.4, 0.5); g.moveTo(-2.4, 4); g.lineTo(2.4, 4); ink(g, 1.2, '#b0841a');
+  g.save(); g.clip();
+  g.beginPath(); g.ellipse(-2.5, -15, 17, 14, 0, 0, TAU); g.fillStyle = W; g.fill();
+  if (C.belly) { g.beginPath(); g.ellipse(1, -9, 10, 9.5, 0, 0, TAU); g.fillStyle = C.belly; g.fill(); }
+  for (const [x, y, r, c] of C.patches || []) if (y > -30) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = c; g.fill(); }
   g.restore();
+  g.beginPath(); g.ellipse(0, -13, 17, 14, 0, 0, TAU); ink(g, 2.8);
+  if (C.robot) { g.fillStyle = SH; for (const sx of [-1, 1]) { g.beginPath(); g.arc(sx * 12.5, -9, 1.5, 0, TAU); g.fill(); } }
+  for (const sx of [-1, 1]) { g.beginPath(); g.ellipse(sx * 8.5, -2.5, 6.5, 4, 0, 0, TAU); g.fillStyle = W; g.fill(); ink(g, 2.4); }
+  // what it holds, and the resting paw
+  g.save(); g.translate(-5, -10.5); g.rotate(-0.18); drawHeld(g, C.hold); g.restore();
   g.beginPath(); g.ellipse(-11.5, -15, 4.8, 4.2, 0, 0, TAU); g.fillStyle = W; g.fill(); ink(g, 2.2);
   // ears
-  for (const sx of [-1, 1]) {
-    g.beginPath(); g.moveTo(sx * 15, -40); g.lineTo(sx * 13.5, -55); g.lineTo(sx * 3.5, -46.5); g.closePath();
-    g.fillStyle = sx > 0 ? '#ff9a3d' : W; g.fill(); ink(g, 2.8);
-    g.beginPath(); g.moveTo(sx * 12.6, -43.5); g.lineTo(sx * 12, -50); g.lineTo(sx * 7.6, -46); g.closePath(); g.fillStyle = '#ff8fb3'; g.fill();
+  if (C.hat !== 'bunny') {
+    for (const sx of [-1, 1]) {
+      g.beginPath(); g.moveTo(sx * 15, -40); g.lineTo(sx * 13.5, -55); g.lineTo(sx * 3.5, -46.5); g.closePath();
+      g.fillStyle = (sx > 0 ? C.earR : C.earL) || W; g.fill(); ink(g, 2.8);
+      g.beginPath(); g.moveTo(sx * 12.6, -43.5); g.lineTo(sx * 12, -50); g.lineTo(sx * 7.6, -46); g.closePath(); g.fillStyle = C.inner; g.fill();
+    }
   }
-  // head with calico patches
+  // head with its markings
   g.beginPath(); g.ellipse(0, -34, 17, 14, 0, 0, TAU); g.fillStyle = SH; g.fill();
   g.save(); g.clip();
   g.beginPath(); g.ellipse(-2, -35.5, 17, 14, 0, 0, TAU); g.fillStyle = W; g.fill();
-  g.beginPath(); g.arc(11, -46, 8, 0, TAU); g.fillStyle = '#ff9a3d'; g.fill();
-  g.beginPath(); g.arc(-13, -45, 5.5, 0, TAU); g.fillStyle = '#4a3a78'; g.fill();
+  for (const [x, y, r, c] of C.patches || []) if (y <= -30) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = c; g.fill(); }
+  if (C.mask) { g.beginPath(); g.ellipse(0, -32, 13, 10, 0, 0, TAU); g.fillStyle = C.mask; g.fill(); }
   g.restore();
   g.beginPath(); g.ellipse(0, -34, 17, 14, 0, 0, TAU); ink(g, 2.8);
   // face
-  for (const sx of [-1, 1]) {
-    g.beginPath(); g.arc(sx * 6.8, -33.5, 3.3, Math.PI * 1.08, Math.PI * 1.92); ink(g, 2.1);
-    g.beginPath(); g.ellipse(sx * 11.5, -29.5, 3, 1.9, 0, 0, TAU); g.fillStyle = 'rgba(255,120,160,.75)'; g.fill();
-    g.beginPath(); g.moveTo(sx * 13, -32); g.lineTo(sx * 20, -33.5); g.moveTo(sx * 13, -30); g.lineTo(sx * 20, -29.5); ink(g, 1.1);
+  if (C.robot) {
+    rr(g, -13, -39, 26, 9.5, 4.5); g.fillStyle = '#1d2a4a'; g.fill(); ink(g, 2);
+    for (const sx of [-1, 1]) { g.beginPath(); g.arc(sx * 6.5, -34.2, 2.5, 0, TAU); g.fillStyle = '#2de2e6'; g.fill(); g.beginPath(); g.arc(sx * 6.5 - 0.8, -35, 0.9, 0, TAU); g.fillStyle = '#eaffff'; g.fill(); }
+    g.beginPath(); for (const x of [-3, 0, 3]) { g.moveTo(x, -27.5); g.lineTo(x, -24.5); } ink(g, 1.3);
+  } else {
+    for (const sx of [-1, 1]) {
+      if (C.hat !== 'glasses') { g.beginPath(); g.arc(sx * 6.8, -33.5, 3.3, Math.PI * 1.08, Math.PI * 1.92); ink(g, 2.1); }
+      g.beginPath(); g.ellipse(sx * 11.5, -29.5, 3, 1.9, 0, 0, TAU); g.fillStyle = 'rgba(255,120,160,.75)'; g.fill();
+      g.beginPath(); g.moveTo(sx * 13, -32); g.lineTo(sx * 20, -33.5); g.moveTo(sx * 13, -30); g.lineTo(sx * 20, -29.5); ink(g, 1.1);
+    }
+    g.beginPath(); g.moveTo(-1.6, -31.5); g.lineTo(1.6, -31.5); g.lineTo(0, -29.8); g.closePath(); g.fillStyle = '#ff5a7a'; g.fill();
+    g.beginPath(); g.arc(-2, -29.6, 2, 0.1, Math.PI * 0.95); g.moveTo(4, -29.4); g.arc(2, -29.6, 2, 0.05, Math.PI * 0.9); ink(g, 1.4);
   }
-  g.beginPath(); g.moveTo(-1.6, -31.5); g.lineTo(1.6, -31.5); g.lineTo(0, -29.8); g.closePath(); g.fillStyle = '#ff5a7a'; g.fill();
-  g.beginPath(); g.arc(-2, -29.6, 2, 0.1, Math.PI * 0.95); g.moveTo(4, -29.4); g.arc(2, -29.6, 2, 0.05, Math.PI * 0.9); ink(g, 1.4);
+  // on the head
+  if (C.hat === 'hachimaki') {
+    g.beginPath(); g.moveTo(-16.2, -40); g.quadraticCurveTo(0, -46.5, 16.2, -40); ink(g, 6.6); ink(g, 3.6, '#ffffff');
+    g.beginPath(); g.arc(0, -43.3, 1.9, 0, TAU); g.fillStyle = '#ff3b4e'; g.fill();
+    g.beginPath(); g.moveTo(-16.5, -40); g.lineTo(-22, -37); g.moveTo(-16.5, -40); g.lineTo(-20.5, -33.5); ink(g, 4.6); ink(g, 2, '#ffffff');
+  } else if (C.hat === 'brows') {
+    g.beginPath(); g.moveTo(-11, -40.5); g.lineTo(-4, -38.2); g.moveTo(11, -40.5); g.lineTo(4, -38.2); ink(g, 3);
+    g.beginPath(); g.moveTo(-4, -45.5); g.quadraticCurveTo(0, -43, 4, -45.5); ink(g, 1.6, '#ffd23a');
+  } else if (C.hat === 'cap') {
+    g.beginPath(); g.moveTo(-11, -43.5); g.quadraticCurveTo(-10.5, -55, 0, -55); g.quadraticCurveTo(10.5, -55, 11, -43.5); g.closePath();
+    g.fillStyle = '#27c4a8'; g.fill();
+    g.save(); g.clip(); g.fillStyle = '#fff6e0'; g.fillRect(-2.6, -56, 5.2, 14); g.restore();
+    g.beginPath(); g.moveTo(-11, -43.5); g.quadraticCurveTo(-10.5, -55, 0, -55); g.quadraticCurveTo(10.5, -55, 11, -43.5); g.closePath(); ink(g, 2.6);
+    g.beginPath(); g.ellipse(2.5, -43.2, 12.5, 2.7, 0, 0, TAU); g.fillStyle = '#17937f'; g.fill(); ink(g, 2.2);
+  } else if (C.hat === 'ofuda') {
+    g.save(); g.translate(0, -44); g.rotate(-0.08);
+    rr(g, -3.6, -7, 7.2, 13, 1); g.fillStyle = '#fff6c9'; g.fill(); ink(g, 1.8);
+    g.beginPath(); g.moveTo(0, -4.5); g.lineTo(0, 3.5); g.moveTo(-1.8, -2.5); g.lineTo(1.8, -2.5); g.moveTo(-1.8, 0.8); g.lineTo(1.8, 0.8); ink(g, 1.1, '#ff3b4e');
+    g.restore();
+  } else if (C.hat === 'glasses') {
+    g.beginPath(); g.moveTo(-14, -34.5); g.lineTo(14, -34.5); ink(g, 2.2);
+    rr(g, -12.6, -38, 10.4, 7.4, 2.2); g.fillStyle = '#ff4b6e'; g.fill(); ink(g, 2);
+    rr(g, 2.2, -38, 10.4, 7.4, 2.2); g.fillStyle = '#2de2e6'; g.fill(); ink(g, 2);
+    g.fillStyle = 'rgba(255,255,255,.6)'; g.fillRect(-10.6, -36.6, 2.6, 1.6); g.fillRect(4.2, -36.6, 2.6, 1.6);
+  }
   // collar and bell
-  g.beginPath(); g.moveTo(-12.5, -23.5); g.quadraticCurveTo(0, -18, 12.5, -23.5); ink(g, 7.4); ink(g, 4, '#ff3b4e');
+  g.beginPath(); g.moveTo(-12.5, -23.5); g.quadraticCurveTo(0, -18, 12.5, -23.5); ink(g, 7.4); ink(g, 4, C.collar);
   g.beginPath(); g.arc(0, -18.5, 4.6, 0, TAU); g.fillStyle = '#ffd23a'; g.fill(); ink(g, 2);
   g.beginPath(); g.moveTo(-2.5, -18); g.lineTo(2.5, -18); g.moveTo(0, -18); g.lineTo(0, -15); ink(g, 1.2);
 }
-function drawCatArm(g) {
-  g.beginPath(); g.moveTo(0, 0); g.lineTo(2, -15); ink(g, 12.5); ink(g, 7.6, '#fffaf0');
-  g.beginPath(); g.arc(2.4, -17.5, 6.2, 0, TAU); g.fillStyle = '#fffaf0'; g.fill(); ink(g, 2.4);
-  g.beginPath(); g.moveTo(0.2, -22.5); g.lineTo(0.6, -19.5); g.moveTo(3.6, -23); g.lineTo(3.4, -20); ink(g, 1.2);
-  g.beginPath(); g.ellipse(2.4, -15.5, 2.4, 1.9, 0, 0, TAU); g.fillStyle = '#ff8fb3'; g.fill();
+// The raised arm is three sprites, so the paw can fold down from the wrist the way a real lucky cat beckons:
+// the forearm (origin at the shoulder), the back of the paw held up (origin at the wrist) and the palm with its
+// pink pads, seen once the paw has folded over toward you (origin at the wrist, hanging down).
+const ARM_LEN = Math.hypot(G.WRIST.x - G.SHOULDER.x, G.WRIST.y - G.SHOULDER.y);
+function drawCatArm(g, i) {
+  const C = catOf(i);
+  g.beginPath(); g.moveTo(0, 2); g.lineTo(0, -ARM_LEN); ink(g, 12.4); ink(g, 7.6, C.fur);
+  g.beginPath(); g.moveTo(2.6, 1); g.lineTo(2.6, -ARM_LEN + 2.5); ink(g, 2, C.shade);
+  g.beginPath(); g.moveTo(-3.3, -ARM_LEN + 1.4); g.lineTo(3.3, -ARM_LEN + 1.4); ink(g, 4.6); ink(g, 2.2, C.cuff || C.collar); // a cuff at the wrist
+}
+function drawCatPaw(g, i) {
+  const C = catOf(i);
+  g.beginPath(); g.ellipse(0, -6.6, 7, 7.4, 0, 0, TAU); g.fillStyle = C.shade; g.fill();
+  g.save(); g.clip(); g.beginPath(); g.ellipse(-1.2, -7.6, 7, 7.4, 0, 0, TAU); g.fillStyle = C.fur; g.fill(); g.restore();
+  g.beginPath(); g.ellipse(0, -6.6, 7, 7.4, 0, 0, TAU); ink(g, 2.4);
+  g.beginPath(); g.moveTo(-2.3, -13.4); g.lineTo(-2, -10.2); g.moveTo(2.3, -13.4); g.lineTo(2, -10.2); ink(g, 1.3);
+}
+function drawCatPalm(g, i) {
+  const C = catOf(i);
+  g.beginPath(); g.ellipse(0, 6.6, 7, 7.4, 0, 0, TAU); g.fillStyle = C.fur; g.fill(); ink(g, 2.4);
+  g.fillStyle = C.pad || '#ff8fb3';
+  g.beginPath(); g.ellipse(0, 5.2, 3.5, 2.9, 0, 0, TAU); g.fill();
+  for (const [x, y] of [[-3.7, 9.6], [0, 11], [3.7, 9.6]]) { g.beginPath(); g.ellipse(x, y, 1.5, 1.7, 0, 0, TAU); g.fill(); }
 }
 function silhouette(L, ps) {
   return makeLayer(L.x, L.y, L.w, L.h, ps, (g) => {
@@ -208,12 +333,21 @@ export class MachineKit {
       celBox(g, -10.5, -3, 21, 16, 4, '#ffd23a', { d: 2, line: 2.8 });
       g.beginPath(); g.arc(0, 3.4, 2.3, 0, TAU); g.fillStyle = INK; g.fill(); g.fillRect(-1, 3.4, 2, 5.4);
     });
-    this.cat = makeLayer(-24, -58, 54, 62, ps, drawCat);
-    this.arm = makeLayer(-9, -27, 20, 36, ps, drawCatArm);
-    this.catSil = silhouette(this.cat, ps);
+    this.cats = [];
     this.glow = {};
     for (const c of [...RAINBOW, WARM, '#ffffff']) this.glow[c] = glowLayer(c, 16, ps);
     this.afford = glowLayer('#ffe14d', 100, ps);
+  }
+
+  // The lucky cat of machine i: its sprites and their silhouettes (for a machine in the shade). Made when first needed.
+  catOf(i) {
+    if (this.cats[i]) return this.cats[i];
+    const ps = this.ps;
+    const cat = makeLayer(-33, -74, 68, 80, ps, (g) => drawCat(g, i));
+    const arm = makeLayer(-8, -ARM_LEN - 8, 16, ARM_LEN + 18, ps, (g) => drawCatArm(g, i));
+    const paw = makeLayer(-10, -17, 20, 20, ps, (g) => drawCatPaw(g, i));
+    const palm = makeLayer(-10, -3, 20, 20, ps, (g) => drawCatPalm(g, i));
+    return (this.cats[i] = { cat, arm, paw, palm, catSil: silhouette(cat, ps), armSil: silhouette(arm, ps), pawSil: silhouette(paw, ps), palmSil: silhouette(palm, ps) });
   }
 }
 
@@ -226,7 +360,9 @@ export class Machine {
     this.dial = 0; this.dialGoal = 0;
     this.bump = 0; this.flash = 0;
     this.catIn = m.unlocked && m.helper > 0 ? 1 : 0; this.catOn = this.catIn > 0;
-    this.phase = i * 1.7; this.beat = 0; this.beatCd = 0;
+    this.phase = i * 1.7; this.rate = 0;
+    this.stroke = 1; this.strokeLen = BECKON_MAX; this.strokeDue = false; // the cat's beckon: 0..1 while the paw folds down and comes back
+    this.spin = 0; this.kickCd = 0;
     this.tumbler = null; this.key = ''; this.keyT = 0;
     this.body = null; this.sil = null; this.refl = null; this.caps = null; this.dialL = null; this.back = null;
     this.ps = 0; this.sparkCd = 0; this.lockDrop = null;
@@ -276,14 +412,21 @@ export class Machine {
     }
   }
 
+  // One crank. A fast lucky cat cranks many times a second: the dial, the capsules and the paw each take what
+  // they can show and let the rest go by (see update).
   crank(manual, count = 1) {
     this.dialGoal += TAU;
-    if (this.tumbler) this.tumbler.kick(manual ? 1 : 0.55);
-    if (manual) this.bump = 1;
-    else if (this.beatCd <= 0) { this.beat = 1; this.beatCd = 0.17; }
+    if (manual) { if (this.tumbler) this.tumbler.kick(1); this.bump = 1; this.kickCd = 0.1; }
+    else {
+      if (this.tumbler && this.kickCd <= 0) { this.tumbler.kick(0.5 + 0.25 * clamp((this.rate - 3) / 12)); this.kickCd = 0.2; }
+      this.strokeDue = true;
+    }
     this.flash = Math.max(this.flash, manual ? 1 : 0.4);
     void count;
   }
+  // True when only the small parts move (capsules, dial, lights, cat): the scene then keeps the cabinet as a
+  // still picture and draws just those parts each frame.
+  settled() { return this.open >= 1 && !this.lockDrop && this.bump < 0.02; }
   startOpen() { this.opening = true; this.open = Math.min(this.open, 0.001); this.lockDrop = { y: 0, vy: -120, x: 0, vx: 40, rot: 0 }; this.flash = 1; }
   popCat() { this.catIn = 0.001; this.catOn = true; }
 
@@ -297,17 +440,23 @@ export class Machine {
       const L = this.lockDrop; L.vy += 900 * dt; L.y += L.vy * dt; L.x += L.vx * dt; L.rot += 7 * dt;
       if (L.y > 80) this.lockDrop = null;
     }
-    // dial: a full turn per crank; when cranks pile up it just keeps spinning
+    // dial: a full turn per crank. When cranks pile up it spins steadily at a speed the eye can follow
+    // (a faster dial only strobes) and trails a blur instead.
     if (this.dialGoal - this.dial > TAU * 1.5) this.dial = this.dialGoal - TAU * 1.5;
     const gap = this.dialGoal - this.dial;
-    if (gap > 0.0005) this.dial += Math.min(gap, Math.max(gap * 11, 5) * dt); else if (this.dialGoal > 1000) { this.dial = 0; this.dialGoal = 0; }
+    if (gap > 0.0005) this.dial += Math.min(gap, clamp(gap * 11, 5, DIAL_MAX) * dt); else if (this.dialGoal > 1000) { this.dial = 0; this.dialGoal = 0; }
+    this.spin += ((gap > TAU * 0.8 ? 1 : 0) - this.spin) * (1 - Math.exp(-dt * 6));
     this.bump *= Math.exp(-dt * 9); this.flash *= Math.exp(-dt * 6);
-    this.beat *= Math.exp(-dt * 13); this.beatCd -= dt; this.sparkCd -= dt;
+    this.kickCd -= dt; this.sparkCd -= dt;
+    // the cat: one beckon per crank while it is slow; a fast cat beckons without a pause, as fast as a paw can
+    this.rate = game.helperRate(this.i);
+    if (this.stroke < 1) this.stroke = Math.min(1, this.stroke + dt / this.strokeLen);
+    if (this.stroke >= 1 && this.strokeDue) { this.stroke = 0; this.strokeDue = false; this.strokeLen = clamp(1 / Math.max(this.rate, 0.01), BECKON_MIN, BECKON_MAX); }
     const want = m.unlocked && m.helper > 0;
     if (want && !this.catOn) { this.catOn = true; this.catIn = Math.max(this.catIn, 0.001); }
     if (!want) { this.catOn = false; this.catIn = 0; }
     if (this.catOn && this.catIn < 1) this.catIn = Math.min(1, this.catIn + dt / 0.5);
-    this.phase += dt * (2.6 + Math.min(30, m.helper) * 0.3);
+    this.phase += dt * 2.6;
     if (visible && this.tumbler) this.tumbler.update(dt);
   }
 
@@ -324,9 +473,38 @@ export class Machine {
 
   // env: { t, fever (0..1), dim (0..1), state: 'open' | 'next' | 'far', afford, game, kit, snap }
   // snap = device pixels per unit: a machine at rest is put on whole pixels, so its big layers are plain copies.
-  draw(ctx, sx, k, env) {
+  // part: 'all' draws the whole machine. A machine to the side is drawn in two parts instead (see settled()):
+  // 'base' is the cabinet, already in the shade, which the scene keeps as a still picture; 'live' is what moves
+  // on top of it (capsules, glass, lights, dial, cat), drawn every frame.
+  draw(ctx, sx, k, env, part = 'all') {
     const { kit, t, game } = env;
     const m = game.s.machines[this.i];
+    const dim = env.state === 'far' ? 0.8 : env.dim;
+    if (part !== 'all') {
+      ctx.save();
+      ctx.translate(sx, G.FEET); ctx.scale(k, k);
+      const Wn = G.WIN; const D = G.DIAL;
+      if (part === 'base') {
+        put(ctx, this.body);
+        if (dim > 0.01) { // the shade, everywhere but the window and the dial: those are shaded with what moves in them
+          const B = G.BOX;
+          ctx.save(); ctx.beginPath(); ctx.rect(B.x, B.y, B.w, B.h); ctx.rect(Wn.x, Wn.y, Wn.w, Wn.h); ctx.arc(D.x, D.y, D.r + 1.5, 0, TAU); ctx.clip('evenodd');
+          ctx.globalAlpha = dim; put(ctx, this.sil); ctx.restore();
+        }
+      } else {
+        ctx.save(); ctx.beginPath(); ctx.rect(Wn.x, Wn.y, Wn.w, Wn.h); ctx.clip();
+        this.tumbler.draw(ctx, this.caps, null, null);
+        ctx.restore();
+        put(ctx, kit.glass);
+        if (dim > 0.01) { ctx.fillStyle = SIL; ctx.globalAlpha = dim; ctx.fillRect(Wn.x, Wn.y, Wn.w, Wn.h); ctx.globalAlpha = 1; }
+        this.drawLights(ctx, env, m, 1 - dim);
+        this.drawDial(ctx);
+        if (dim > 0.01) { ctx.fillStyle = SIL; ctx.globalAlpha = dim; ctx.beginPath(); ctx.arc(D.x, D.y, D.r + 1.5, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
+        if (this.catIn > 0) this.drawCat(ctx, env, dim);
+      }
+      ctx.restore();
+      return;
+    }
     // A crank squashes the cabinet for a moment, then it only rattles (on whole pixels, see snap).
     const b = this.bump < 0.02 ? 0 : this.bump; const sq = b > 0.4 ? b : 0;
     let x = sx + Math.sin(t * 55) * b * 1.6; let y = G.FEET + (sq ? 0 : b * 2.2);
@@ -348,20 +526,30 @@ export class Machine {
       this.tumbler.draw(ctx, this.caps, T ? this.atlas : null, T);
       blit(kit.glass);
       this.drawLights(ctx, env, m);
-      putRot(ctx, this.dialL, G.DIAL.x, G.DIAL.y, this.dial);
+      this.drawDial(ctx);
     } else {
       putRot(ctx, this.dialL, G.DIAL.x, G.DIAL.y, 0);
     }
     if (this.open < 1) this.drawShutter(ctx, env);
-    const dim = env.state === 'far' ? 0.8 : env.dim;
     if (dim > 0.01) { ctx.globalAlpha = dim; put(ctx, this.sil); ctx.globalAlpha = 1; }
     if (env.state === 'next' && this.open === 0) this.drawTag(ctx, env);
     if (this.lockDrop) putRot(ctx, kit.lock, this.lockDrop.x, -34 + this.lockDrop.y, this.lockDrop.rot);
-    if (this.catIn > 0) this.drawCat(ctx, env, m, dim);
+    if (this.catIn > 0) this.drawCat(ctx, env, dim);
     ctx.restore();
   }
 
-  drawLights(ctx, env, m) {
+  // The dial, with a short trail behind the handle while it spins flat out.
+  drawDial(ctx) {
+    const D = G.DIAL;
+    if (this.spin > 0.05) {
+      ctx.globalAlpha = 0.2 * this.spin; putRot(ctx, this.dialL, D.x, D.y, this.dial - 0.5);
+      ctx.globalAlpha = 0.38 * this.spin; putRot(ctx, this.dialL, D.x, D.y, this.dial - 0.25);
+      ctx.globalAlpha = 1;
+    }
+    putRot(ctx, this.dialL, D.x, D.y, this.dial);
+  }
+
+  drawLights(ctx, env, m, lit = 1) {
     const { kit, t, game } = env;
     ctx.imageSmoothingEnabled = false; // tiny soft glows: no filtering needed
     // secret meter
@@ -372,10 +560,10 @@ export class Machine {
       const on = k < litN ? 1 : k === litN ? part * (0.55 + 0.45 * Math.sin(t * 5)) : 0;
       if (on <= 0.02) continue;
       const x = lampX(k); const last = k === G.LAMPS - 1;
-      ctx.globalAlpha = Math.min(1, on + 0.15);
+      ctx.globalAlpha = Math.min(1, on + 0.15) * lit;
       ctx.fillStyle = last ? '#ffe14d' : '#ff6aa8';
       ctx.beginPath(); ctx.arc(x, G.LAMP_Y, last ? 3.6 : 2.8, 0, TAU); ctx.fill();
-      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = on * 0.8;
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = on * 0.8 * lit;
       ctx.drawImage(pink.c, x - 9, G.LAMP_Y - 9, 18, 18);
       ctx.globalCompositeOperation = 'source-over';
     }
@@ -388,8 +576,9 @@ export class Machine {
       if (fever) { color = RAINBOW[(k + tick) % RAINBOW.length]; a = (k + tick) % 3 === 0 ? 1 : 0.7; } else if ((k + tick) % 2) continue;
       const x = -70 + k * 14;
       ctx.fillStyle = fever ? light(color, 0.35) : color;
+      ctx.globalAlpha = lit;
       ctx.beginPath(); ctx.arc(x, G.RAIL, 2.9, 0, TAU); ctx.fill();
-      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * (fever ? 1 : 0.6);
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * (fever ? 1 : 0.6) * lit;
       const L = kit.glow[color]; const r = fever ? 13 : 9;
       ctx.drawImage(L.c, x - r, G.RAIL - r, r * 2, r * 2);
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
@@ -437,19 +626,42 @@ export class Machine {
     ctx.restore();
   }
 
-  drawCat(ctx, env, m, dim) {
-    const { kit, t } = env;
+  // The lucky cat on the roof. It beckons the way the real ones do: the raised paw folds down from the wrist
+  // toward you and comes back up, while the forearm dips a little. No sideways wave.
+  drawCat(ctx, env, dim) {
+    const L = env.kit.catOf(this.i);
     const pop = this.catIn < 1 ? outBack(this.catIn, 2.6) : 1;
     const s = G.CAT_S * pop;
-    const bob = Math.sin(this.phase * 2) * 0.6;
+    // 0 = paw up, 1 = folded all the way down: a quick fold, a slower return
+    const p = this.stroke;
+    const fold = p >= 1 ? 0 : p < 0.4 ? smooth(p / 0.4) : 1 - smooth((p - 0.4) / 0.6);
+    const hot = clamp((this.rate - 3) / 12); // a very fast cat: the body bounces and the paw leaves a trail
+    const bob = Math.sin(this.phase * 2) * 0.6 + fold * (1 + hot);
     ctx.save();
-    ctx.translate(0, G.RAIL - 4.5); ctx.scale(s, s * (1 + bob * 0.012));
-    const wave = Math.sin(this.phase * 2);
-    const ang = lerp(0.08 + wave * 0.38, 0.95, clamp(this.beat));
-    putRot(ctx, kit.arm, 13, -22, ang);
-    put(ctx, kit.cat);
-    if (dim > 0.01) { ctx.globalAlpha = dim; put(ctx, kit.catSil); ctx.globalAlpha = 1; }
+    ctx.translate(0, G.RAIL - 4.5); ctx.scale(s, s * (1 - bob * 0.014));
+    const shade = (sil) => { if (dim > 0.01) { ctx.globalAlpha = dim; put(ctx, sil); ctx.globalAlpha = 1; } };
+    // forearm: behind the body, leaning toward you as the paw folds (seen from the front it gets shorter)
+    const lean = 1 - 0.16 * fold;
+    const ax = G.WRIST.x - G.SHOULDER.x; const ay = G.WRIST.y - G.SHOULDER.y;
+    ctx.save(); ctx.translate(G.SHOULDER.x, G.SHOULDER.y); ctx.scale(1, lean); ctx.rotate(Math.atan2(ax, -ay));
+    put(ctx, L.arm); shade(L.armSil);
     ctx.restore();
-    void t; void m;
+    put(ctx, L.cat); shade(L.catSil);
+    // the paw, hinged at the wrist: up it shows its back, past level it shows its pads
+    const wx = G.SHOULDER.x + ax; const wy = G.SHOULDER.y + ay * lean;
+    const paw = (f, alpha) => {
+      const c = Math.cos(f * G.FOLD); const up = c >= 0; const h = Math.max(0.26, Math.abs(c));
+      ctx.save(); ctx.translate(wx, wy); ctx.scale(1, h); ctx.globalAlpha = alpha;
+      put(ctx, up ? L.paw : L.palm);
+      if (alpha === 1 && dim > 0.01) { ctx.globalAlpha = dim; put(ctx, up ? L.pawSil : L.palmSil); }
+      ctx.restore();
+    };
+    if (hot > 0.05 && p < 1) { // where the paw just was
+      const back = (q) => { const u = clamp(p - q); return u < 0.4 ? smooth(u / 0.4) : 1 - smooth((u - 0.4) / 0.6); };
+      paw(back(0.16), 0.2 * hot * (1 - dim)); paw(back(0.08), 0.36 * hot * (1 - dim));
+    }
+    paw(fold, 1);
+    ctx.globalAlpha = 1;
+    ctx.restore();
   }
 }

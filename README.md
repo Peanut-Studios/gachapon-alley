@@ -14,6 +14,7 @@ tools/verify.sh                  # everything above + the font check and the web
 node tools/cover.mjs             # itch.io cover to itch/cover.png, from tools/cover.html
 node tools/toysheet.mjs sushi    # contact sheet of one series' toys to build/toys-sushi.png
 node tools/scene_shots.mjs       # staged pictures of the alley to build/scene
+node tools/catsheet.mjs          # the eight lucky cats in their beckon poses to build/cats.png
 node tools/audio_check.mjs       # renders every sound and checks loudness and timing
 node tools/balance.mjs           # a bot game's timeline; node tools/sweep.mjs compares machine value ratios
 python3 tools/fonts.py           # re-subset the fonts after adding Japanese text (pip install fonttools brotli)
