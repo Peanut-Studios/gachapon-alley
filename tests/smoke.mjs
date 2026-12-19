@@ -212,6 +212,8 @@ try {
   // Looking at another machine drops the plain capsules still rolling at the one you left.
   const aside = await page.evaluate(async () => {
     const g = window.__pw.game; const sc = window.__pw.scene; const other = g.s.focus === 0 ? 1 : 0;
+    // A repeat UR from the side is rationed to one notice every 4 real seconds, and the bot's run may just have had one.
+    if (g.copies(window.__t.data.SERIES[other].toys[14].id) > 0) await new Promise((r) => setTimeout(r, 4200));
     const banners = document.querySelectorAll('#banners .banner').length; const pops = sc.fx.pops.length;
     g.pull(other, { force: 14 }); window.__pw.advance(0.1);
     const out = { notice: !!document.querySelector('#toasts .toast.ur'), banners: document.querySelectorAll('#banners .banner').length - banners, pops: sc.fx.pops.length - pops };
