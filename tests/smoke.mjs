@@ -182,7 +182,8 @@ try {
   await tab('shop'); await shot('3-shop');
   await tab('zukan');
   check((await page.locator('#pane-zukan .tile.own').count()) === played.owned || (await page.locator('#pane-zukan .tile.own').count()) >= played.owned, 'the ZUKAN tab shows every owned toy');
-  const totals = await page.evaluate(() => { const g = window.__pw.game; const f = window.__t.data.fmt(g.s.pulls); const sum = g.s.machines.reduce((a, m) => a + m.pulls, 0); return { ok: document.querySelector('#zTotal').textContent.includes(f), sum, all: g.s.pulls, f }; });
+  // advance(0) redraws the page from the game as it is now, so the number read is the number shown
+  const totals = await page.evaluate(() => { window.__pw.advance(0); const g = window.__pw.game; const f = window.__t.data.fmt(g.s.pulls); const sum = g.s.machines.reduce((a, m) => a + m.pulls, 0); return { ok: document.querySelector('#zTotal').textContent.includes(f), sum, all: g.s.pulls, f }; });
   check(totals.ok && totals.all >= totals.sum && totals.all > 0, `the ZUKAN shows the capsules opened on all machines together (${totals.f})`);
   await shot('4-zukan');
   await tab('machine');
