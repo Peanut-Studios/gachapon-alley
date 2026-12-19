@@ -214,7 +214,9 @@ try {
   await page.keyboard.press('Digit1');
   check(await page.evaluate((c) => window.__pw.game.s.stats.cranks > c && window.__pw.game.s.focus === 0, keys), 'Space cranks and the number keys pick a machine');
   // the alley itself: hold the mouse on the machine to crank, click another machine to look at it
+  // the camera slides to the machine: let it arrive before looking for places to click
   await page.evaluate(() => { window.__pw.actions.focus(1); window.__pw.advance(0.1); });
+  await page.waitForFunction(() => { const s = window.__pw.scene; return s.cam === window.__pw.game.s.focus * s.SP; }, null, { timeout: 5000 }).catch(() => {});
   const spots = await page.evaluate(() => {
     const c = document.querySelector('#scene'); const r = c.getBoundingClientRect(); const g = window.__pw.game; const out = {};
     for (let y = 0.2; y < 0.85; y += 0.025) for (let x = 0.02; x < 0.98; x += 0.02) {
